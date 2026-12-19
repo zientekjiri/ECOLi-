@@ -1,0 +1,2470 @@
+<!DOCTYPE html>
+<html lang="cs">
+<head>
+    <meta charset="UTF-8">
+    <!-- PWA & Mobilní meta tagy pro fullscreen režim a bezpečné okraje -->
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
+    <meta name="theme-color" id="meta-theme-color" content="#003B73">
+    <meta name="mobile-web-app-capable" content="yes">
+    <meta name="apple-mobile-web-app-capable" content="yes">
+    <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+    <meta name="apple-mobile-web-app-title" content="ECOL Evidence">
+
+    <title>ECOL Industrial – Evidence</title>
+
+    <!-- Statická inline SVG ikona pro okamžité rozpoznání prohlížečem (bez čekání na JS) -->
+    <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 512 512'%3E%3Crect width='512' height='512' rx='96' fill='%23003B73'/%3E%3Crect x='0' y='384' width='512' height='128' rx='0' fill='%230056A6' opacity='0.45'/%3E%3Ctext x='256' y='245' font-family='Arial,sans-serif' font-weight='900' font-size='148' fill='%23FFFFFF' text-anchor='middle'%3EECOL%3C/text%3E%3Ctext x='256' y='330' font-family='Arial,sans-serif' font-weight='700' font-size='44' letter-spacing='6' fill='%23BAE6FD' text-anchor='middle'%3EINDUSTRIAL%3C/text%3E%3Crect x='136' y='432' width='240' height='16' rx='8' fill='%23FFFFFF'/%3E%3C/svg%3E">
+
+    <!-- Dynamicky plněné PNG ikony (base64 data URL) a manifest -->
+    <link rel="icon" id="pwa-icon-512" type="image/png" sizes="512x512" href="">
+    <link rel="apple-touch-icon" id="pwa-apple-icon" sizes="512x512" href="">
+    <link rel="manifest" id="pwa-manifest" href="">
+
+    <!-- Tailwind CSS -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script>
+        tailwind.config = {
+            theme: {
+                extend: {
+                    fontFamily: {
+                        sans: ['Inter', '-apple-system', 'BlinkMacSystemFont', 'sans-serif'],
+                    },
+                    colors: {
+                        ecol: {
+                            bg: '#F4F7FB',
+                            light: '#E6F0FA',
+                            mid: '#0056A6',
+                            dark: '#003B73',
+                            darker: '#00264D'
+                        }
+                    }
+                }
+            }
+        }
+    </script>
+
+    <!-- Google Fonts: Inter -->
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+    <!-- Font Awesome 6 -->
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css">
+    <!-- SheetJS pro export do Excelu (.xlsx) -->
+    <script src="https://cdn.sheetjs.com/xlsx-0.20.3/package/dist/xlsx.full.min.js"></script>
+    <!-- Tesseract.js v5 pro lokální OCR čtení čísel z fotky tachometru -->
+    <script src="https://cdn.jsdelivr.net/npm/tesseract.js@5/dist/tesseract.min.js"></script>
+
+    <style>
+        :root {
+            --safe-top: env(safe-area-inset-top, 0px);
+            --safe-bottom: env(safe-area-inset-bottom, 0px);
+        }
+
+        html, body {
+            font-family: 'Inter', -apple-system, BlinkMacSystemFont, sans-serif;
+            background-color: #F4F7FB;
+            color: #0F172A;
+            -webkit-tap-highlight-color: transparent;
+            overscroll-behavior-y: none;
+        }
+
+        /* Zabránění automatickému zoomu na iOS při psaní do polí */
+        input, select, textarea {
+            font-size: 16px !important;
+        }
+
+        .pwa-header {
+            padding-top: calc(0.65rem + var(--safe-top));
+        }
+
+        .pwa-bottom-nav {
+            padding-bottom: calc(0.5rem + var(--safe-bottom));
+        }
+
+        /* OPRAVA SPODNÍHO OKRAJE: spodní fixní navigace nikdy nezakryje poslední tlačítko */
+        .pwa-main-pad {
+            padding-bottom: calc(120px + env(safe-area-inset-bottom, 0px)) !important;
+        }
+
+        @media (min-width: 768px) {
+            .pwa-main-pad {
+                padding-bottom: 2.5rem !important;
+            }
+        }
+
+        .no-scrollbar::-webkit-scrollbar { display: none; }
+        .no-scrollbar { -ms-overflow-style: none; scrollbar-width: none; }
+    </style>
+</head>
+<body class="antialiased selection:bg-ecol-light selection:text-ecol-dark">
+
+    <!-- Skrytá plátna pro generování PNG ikon a zpracování fotek/OCR -->
+    <canvas id="icon-canvas-512" width="512" height="512" class="hidden"></canvas>
+    <canvas id="ocr-canvas" class="hidden"></canvas>
+
+    <div class="min-h-screen flex flex-col md:flex-row">
+
+        <!-- ==================== LEVÁ NAVIGACE (DESKTOP) ==================== -->
+        <aside class="hidden md:flex md:flex-col md:w-64 bg-ecol-dark text-white shrink-0 shadow-xl z-20">
+            <div class="p-5 flex items-center gap-3 border-b border-white/10">
+                <!-- Inline SVG logo ECOL (nikdy rozbitý obrázek) -->
+                <div class="w-10 h-10 rounded-xl overflow-hidden shadow-md shrink-0 bg-white flex items-center justify-center">
+                    <svg viewBox="0 0 64 64" class="w-full h-full" xmlns="http://www.w3.org/2000/svg">
+                        <rect width="64" height="64" rx="12" fill="#003B73"/>
+                        <rect y="48" width="64" height="16" fill="#0056A6"/>
+                        <text x="32" y="31" font-family="Inter,Arial,sans-serif" font-weight="900" font-size="18" fill="#FFFFFF" text-anchor="middle">ECOL</text>
+                        <text x="32" y="42" font-family="Inter,Arial,sans-serif" font-weight="700" font-size="6" letter-spacing="0.8" fill="#BAE6FD" text-anchor="middle">INDUSTRIAL</text>
+                    </svg>
+                </div>
+                <div class="min-w-0">
+                    <div class="font-extrabold text-white text-base tracking-tight leading-none">ECOL <span class="font-medium text-sky-300">Industrial</span></div>
+                    <div class="text-[11px] text-sky-200/80 font-medium mt-1 tracking-wide uppercase">Firemní Evidence</div>
+                </div>
+            </div>
+
+            <nav class="flex-1 px-3 py-5 space-y-1.5">
+                <button onclick="switchTab('attendance')" data-tab="attendance" class="nav-btn w-full flex items-center gap-3 px-4 py-3 rounded-xl text-sm font-semibold transition-all">
+                    <i class="fa-solid fa-clock w-5 text-center"></i> Docházka
+                </button>
+                <button onclick="switchTab('trips')" data-tab="trips" class="nav-btn w-full flex items-center gap-3 px-4 py-3 rounded-xl text-sm font-semibold transition-all">
+                    <i class="fa-solid fa-suitcase-rolling w-5 text-center"></i> Cesťák
+                </button>
+                <button onclick="switchTab('logbook')" data-tab="logbook" class="nav-btn w-full flex items-center gap-3 px-4 py-3 rounded-xl text-sm font-semibold transition-all">
+                    <i class="fa-solid fa-car w-5 text-center"></i> Kniha jízd
+                </button>
+                <button onclick="switchTab('export')" data-tab="export" class="nav-btn w-full flex items-center gap-3 px-4 py-3 rounded-xl text-sm font-semibold transition-all">
+                    <i class="fa-solid fa-file-excel w-5 text-center"></i> Export
+                </button>
+            </nav>
+
+            <div class="p-4 border-t border-white/10 space-y-2">
+                <button onclick="switchTab('export')" class="w-full flex items-center justify-center gap-2 bg-emerald-500 hover:bg-emerald-400 text-slate-950 text-sm font-bold py-2.5 px-4 rounded-xl shadow-sm transition-all">
+                    <i class="fa-solid fa-share-nodes"></i> Export & Sdílet
+                </button>
+                <button onclick="openPwaModal()" class="w-full flex items-center justify-center gap-2 bg-white hover:bg-ecol-light text-ecol-dark text-sm font-bold py-2.5 px-4 rounded-xl shadow-sm transition-all">
+                    <i class="fa-solid fa-mobile-screen-button"></i> Appka & Ikona
+                </button>
+            </div>
+        </aside>
+
+        <!-- ==================== PRAVÁ ČÁST (HLAVIČKA + OBSAH) ==================== -->
+        <div class="flex-1 flex flex-col min-w-0">
+
+            <!-- OPRAVENÁ HORNÍ LIŠTA: 2 čisté řádky na mobilu (360–420px), 1 řádek na desktopu -->
+            <header class="pwa-header bg-ecol-dark md:bg-white text-white md:text-ecol-dark border-b border-ecol-darker md:border-slate-200 sticky top-0 z-20 px-3.5 sm:px-6 pb-3 shadow-sm">
+                <div class="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2.5">
+
+                    <!-- 1. ŘÁDEK NA MOBILU: [SVG logo + ECOL Evidence] vlevo | [Režim + Appka] vpravo -->
+                    <div class="flex items-center justify-between gap-2 min-w-0">
+                        <div class="flex items-center gap-2.5 min-w-0">
+                            <!-- Přímé inline SVG logo (nikdy se nerozbije) -->
+                            <div class="md:hidden w-9 h-9 rounded-xl overflow-hidden shadow shrink-0 bg-white border border-white/20 flex items-center justify-center">
+                                <svg viewBox="0 0 64 64" class="w-full h-full" xmlns="http://www.w3.org/2000/svg">
+                                    <rect width="64" height="64" fill="#003B73"/>
+                                    <rect y="48" width="64" height="16" fill="#0056A6"/>
+                                    <text x="32" y="31" font-family="Inter,Arial,sans-serif" font-weight="900" font-size="18" fill="#FFFFFF" text-anchor="middle">ECOL</text>
+                                    <text x="32" y="42" font-family="Inter,Arial,sans-serif" font-weight="700" font-size="6" letter-spacing="0.8" fill="#BAE6FD" text-anchor="middle">INDUSTRIAL</text>
+                                </svg>
+                            </div>
+                            <div class="min-w-0">
+                                <div class="md:hidden text-[11px] font-bold text-sky-200 leading-none truncate">ECOL Evidence</div>
+                                <h1 id="page-title" class="text-base sm:text-xl font-extrabold truncate leading-tight mt-0.5">Docházka</h1>
+                            </div>
+                        </div>
+
+                        <!-- Vpravo na 1. řádku (mobil): Režim dne + Appka -->
+                        <div class="flex items-center gap-1.5 shrink-0 sm:hidden">
+                            <span id="header-mode-badge-mobile" class="inline-flex items-center gap-1 text-[11px] font-extrabold px-2.5 py-1.5 rounded-xl bg-white/15 text-white whitespace-nowrap">
+                                🏢 KANCELÁŘ
+                            </span>
+                            <button onclick="openPwaModal()" class="inline-flex items-center gap-1 bg-ecol-mid hover:bg-sky-600 active:scale-95 text-white text-xs font-bold px-2.5 py-1.5 rounded-xl shadow-sm transition-all whitespace-nowrap">
+                                <i class="fa-solid fa-mobile-screen-button"></i>
+                                <span>Appka</span>
+                            </button>
+                        </div>
+                    </div>
+
+                    <!-- 2. ŘÁDEK NA MOBILU (na desktopu vpravo): [Měsíc] [Rok] [Rychlý Excel] + [Režim + Appka na desktopu] -->
+                    <div class="flex items-center justify-between sm:justify-end gap-2">
+                        <span id="header-mode-badge-desktop" class="hidden sm:inline-flex items-center gap-1 text-xs font-extrabold px-2.5 py-1.5 rounded-xl bg-ecol-light text-ecol-dark whitespace-nowrap">
+                            🏢 KANCELÁŘ
+                        </span>
+
+                        <!-- Výběr měsíce a roku -->
+                        <div class="flex items-center flex-1 sm:flex-initial bg-ecol-darker md:bg-ecol-bg rounded-xl p-0.5 border border-white/15 md:border-slate-200">
+                            <select id="filter-month" onchange="onFilterChange()" class="flex-1 sm:flex-initial bg-transparent text-xs sm:text-sm font-bold text-white md:text-ecol-dark px-2 py-1.5 rounded-lg focus:outline-none cursor-pointer">
+                                <option class="text-slate-800" value="0">Leden</option>
+                                <option class="text-slate-800" value="1">Únor</option>
+                                <option class="text-slate-800" value="2">Březen</option>
+                                <option class="text-slate-800" value="3">Duben</option>
+                                <option class="text-slate-800" value="4">Květen</option>
+                                <option class="text-slate-800" value="5">Červen</option>
+                                <option class="text-slate-800" value="6">Červenec</option>
+                                <option class="text-slate-800" value="7">Srpen</option>
+                                <option class="text-slate-800" value="8">Září</option>
+                                <option class="text-slate-800" value="9">Říjen</option>
+                                <option class="text-slate-800" value="10">Listopad</option>
+                                <option class="text-slate-800" value="11">Prosinec</option>
+                            </select>
+                            <select id="filter-year" onchange="onFilterChange()" class="bg-transparent text-xs sm:text-sm font-bold text-white md:text-ecol-dark px-2 py-1.5 rounded-lg focus:outline-none cursor-pointer border-l border-white/15 md:border-slate-300">
+                                <!-- Doplní JS -->
+                            </select>
+                        </div>
+
+                        <!-- Rychlé zelené tlačítko Excel -->
+                        <button onclick="switchTab('export')" class="inline-flex items-center gap-1.5 bg-emerald-500 hover:bg-emerald-400 active:scale-95 text-slate-950 text-xs sm:text-sm font-extrabold px-3 py-2 rounded-xl shadow-sm transition-all shrink-0 whitespace-nowrap" title="Export do Excelu">
+                            <i class="fa-solid fa-file-excel"></i>
+                            <span>Excel</span>
+                        </button>
+
+                        <!-- Tlačítko Appka na desktopu -->
+                        <button onclick="openPwaModal()" class="hidden sm:inline-flex items-center gap-1.5 bg-ecol-dark hover:bg-ecol-mid active:scale-95 text-white text-sm font-bold px-3 py-2 rounded-xl shadow-sm transition-all shrink-0">
+                            <i class="fa-solid fa-mobile-screen-button"></i>
+                            <span>Appka</span>
+                        </button>
+                    </div>
+                </div>
+            </header>
+
+            <!-- HLAVNÍ OBSAH (s rezervou 120px + safe-area nad spodní navigací) -->
+            <main class="pwa-main-pad flex-1 p-3.5 sm:p-6 max-w-5xl w-full mx-auto space-y-5">
+
+                <!-- Banner ukázkových dat -->
+                <div id="sample-banner" class="hidden bg-ecol-light border border-ecol-mid/25 rounded-2xl p-3.5 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3">
+                    <div class="flex items-center gap-3">
+                        <div class="w-9 h-9 rounded-xl bg-ecol-dark text-white flex items-center justify-center shrink-0">
+                            <i class="fa-solid fa-circle-info"></i>
+                        </div>
+                        <div class="text-xs sm:text-sm">
+                            <p class="font-bold text-ecol-dark">Ukázková data ECOL Industrial</p>
+                            <p class="text-slate-600">Vyzkoušejte režim Kancelář/Cesta, focení tachometru (OCR) i export do Excelu, nebo data vymažte.</p>
+                        </div>
+                    </div>
+                    <button onclick="confirmClearAllData()" class="w-full sm:w-auto text-xs font-bold bg-white text-ecol-dark hover:bg-slate-50 border border-ecol-mid/30 px-3.5 py-2 rounded-xl transition-colors shrink-0">
+                        <i class="fa-solid fa-trash-can mr-1"></i> Vymazat ukázková data
+                    </button>
+                </div>
+
+                <!-- ==================== 1. DOCHÁZKA ==================== -->
+                <section id="tab-attendance" class="tab-content space-y-5">
+
+                    <!-- PŘEPÍNAČ REŽIMU DNE: KANCELÁŘ vs. CESTA -->
+                    <div class="bg-white rounded-3xl p-4 sm:p-5 border border-slate-200/90 shadow-sm space-y-3">
+                        <div class="flex items-center justify-between gap-2 flex-wrap">
+                            <span class="text-xs font-extrabold uppercase tracking-wider text-ecol-dark">Dnešní režim práce</span>
+                            <span id="day-mode-hint" class="text-[11px] font-semibold text-slate-500">Cesťák zamčen • Rychlá trasa Domov ↔ Práce</span>
+                        </div>
+                        <div class="grid grid-cols-2 gap-3">
+                            <button id="mode-btn-office" onclick="setDayMode('office')" class="p-3.5 sm:p-4 rounded-2xl border-2 text-left transition-all active:scale-[0.98] flex items-center gap-2.5 sm:gap-3">
+                                <span class="text-2xl sm:text-3xl leading-none">🏢</span>
+                                <div class="min-w-0">
+                                    <div class="font-extrabold text-sm sm:text-base leading-tight">KANCELÁŘ</div>
+                                    <div class="text-[11px] opacity-80 truncate">Bez cesťáku</div>
+                                </div>
+                            </button>
+                            <button id="mode-btn-trip" onclick="setDayMode('trip')" class="p-3.5 sm:p-4 rounded-2xl border-2 text-left transition-all active:scale-[0.98] flex items-center gap-2.5 sm:gap-3">
+                                <span class="text-2xl sm:text-3xl leading-none">🚗</span>
+                                <div class="min-w-0">
+                                    <div class="font-extrabold text-sm sm:text-base leading-tight">CESTA</div>
+                                    <div class="text-[11px] opacity-80 truncate">Aktivní cesťák</div>
+                                </div>
+                            </button>
+                        </div>
+                    </div>
+
+                    <!-- ŽIVÝ ČASOVAČ SMĚNY S GPS -->
+                    <div class="bg-gradient-to-br from-ecol-dark via-ecol-mid to-[#0068C9] rounded-3xl p-5 sm:p-6 text-white shadow-xl space-y-4">
+                        <div class="flex items-center justify-between gap-2">
+                            <div class="flex items-center gap-2">
+                                <span class="w-2.5 h-2.5 rounded-full bg-sky-300 animate-pulse"></span>
+                                <span class="text-xs font-bold uppercase tracking-wider text-sky-100">Živý časovač směny</span>
+                            </div>
+                            <span id="live-badge" class="px-3 py-1 rounded-full text-xs font-bold bg-white/15 text-white">Nepřihlášen</span>
+                        </div>
+
+                        <div class="flex flex-col sm:flex-row sm:items-end justify-between gap-2">
+                            <div>
+                                <div id="live-timer" class="text-4xl sm:text-5xl font-extrabold font-mono tracking-tight">00:00:00</div>
+                                <p id="live-meta" class="text-xs text-sky-100 mt-1">Vyplňte zakázku a klepněte na Zahájit práci.</p>
+                            </div>
+                            <div id="live-pause-pill" class="hidden inline-flex items-center gap-1.5 bg-white/15 text-white border border-white/25 px-3 py-1.5 rounded-xl text-xs font-semibold self-start sm:self-end">
+                                <i class="fa-solid fa-mug-hot"></i> Pauza: <span id="live-pause-text">0 min</span>
+                            </div>
+                        </div>
+
+                        <div class="grid grid-cols-1 sm:grid-cols-2 gap-2.5 pt-1">
+                            <div>
+                                <label class="block text-[11px] font-semibold text-sky-100 mb-1">Projekt / Zakázka</label>
+                                <input type="text" id="live-project" list="project-suggestions" placeholder="Např. Kancelář, JE Temelín, Servis..." oninput="syncLiveFields()" class="w-full rounded-xl bg-white/15 border border-white/25 px-3 py-2 text-white placeholder-sky-200/70 focus:bg-white/20 focus:outline-none">
+                                <datalist id="project-suggestions">
+                                    <option value="Kancelář ECOL"></option>
+                                    <option value="JE Temelín – Servis"></option>
+                                    <option value="JE Mochovce – Montáž"></option>
+                                    <option value="Servisní výjezd"></option>
+                                </datalist>
+                            </div>
+                            <div>
+                                <label class="block text-[11px] font-semibold text-sky-100 mb-1">Poznámka ke směně</label>
+                                <input type="text" id="live-note" placeholder="Volitelný popis prací..." oninput="syncLiveFields()" class="w-full rounded-xl bg-white/15 border border-white/25 px-3 py-2 text-white placeholder-sky-200/70 focus:bg-white/20 focus:outline-none">
+                            </div>
+                        </div>
+
+                        <!-- GPS stav -->
+                        <div class="bg-black/20 rounded-2xl p-3 flex flex-col sm:flex-row sm:items-center justify-between gap-2 border border-white/10">
+                            <label class="inline-flex items-center gap-2.5 cursor-pointer select-none">
+                                <input type="checkbox" id="gps-enabled" checked class="w-5 h-5 rounded accent-sky-400 cursor-pointer">
+                                <span class="text-xs sm:text-sm font-semibold text-white">Zaznamenat GPS polohu (Start & Konec)</span>
+                            </label>
+                            <div id="gps-status-bar" class="text-xs font-semibold text-sky-200 flex items-center gap-1.5">
+                                <i class="fa-solid fa-location-dot"></i>
+                                <span id="gps-status-text">GPS připraveno</span>
+                            </div>
+                        </div>
+
+                        <!-- Tlačítka Start / Pauza / Konec -->
+                        <div class="grid grid-cols-3 gap-2.5 pt-1">
+                            <button id="btn-clock-in" onclick="clockIn()" class="py-3.5 px-2 rounded-2xl font-extrabold text-xs sm:text-sm bg-white hover:bg-ecol-light active:scale-95 text-ecol-dark transition-all shadow-lg flex flex-col sm:flex-row items-center justify-center gap-1.5">
+                                <i class="fa-solid fa-play text-ecol-mid"></i> <span>Zahájit práci</span>
+                            </button>
+                            <button id="btn-clock-pause" onclick="togglePause()" disabled class="py-3.5 px-2 rounded-2xl font-bold text-xs sm:text-sm bg-white/15 hover:bg-white/25 text-white border border-white/25 disabled:opacity-40 active:scale-95 transition-all flex flex-col sm:flex-row items-center justify-center gap-1.5">
+                                <i class="fa-solid fa-pause" id="icon-pause"></i> <span id="text-pause">Pauza</span>
+                            </button>
+                            <button id="btn-clock-out" onclick="clockOut()" disabled class="py-3.5 px-2 rounded-2xl font-extrabold text-xs sm:text-sm bg-rose-500 hover:bg-rose-600 text-white disabled:opacity-40 active:scale-95 transition-all shadow-lg flex flex-col sm:flex-row items-center justify-center gap-1.5">
+                                <i class="fa-solid fa-stop"></i> <span>Ukončit práci</span>
+                            </button>
+                        </div>
+                    </div>
+
+                    <!-- Měsíční souhrn docházky -->
+                    <div class="grid grid-cols-3 gap-3">
+                        <div class="bg-white rounded-2xl p-3.5 sm:p-4 border border-slate-200/80 shadow-sm">
+                            <span class="text-[11px] font-bold text-slate-500 uppercase block">Odpracováno</span>
+                            <span class="text-lg sm:text-2xl font-extrabold text-ecol-dark mt-0.5 block" id="att-sum-hours">0,0 h</span>
+                        </div>
+                        <div class="bg-white rounded-2xl p-3.5 sm:p-4 border border-slate-200/80 shadow-sm">
+                            <span class="text-[11px] font-bold text-slate-500 uppercase block">Směn v měsíci</span>
+                            <span class="text-lg sm:text-2xl font-extrabold text-ecol-dark mt-0.5 block" id="att-sum-days">0</span>
+                        </div>
+                        <div class="bg-white rounded-2xl p-3.5 sm:p-4 border border-slate-200/80 shadow-sm">
+                            <span class="text-[11px] font-bold text-slate-500 uppercase block">Pauzy celkem</span>
+                            <span class="text-lg sm:text-2xl font-extrabold text-ecol-dark mt-0.5 block" id="att-sum-breaks">0 min</span>
+                        </div>
+                    </div>
+
+                    <!-- Ruční zadání / úprava směny -->
+                    <div class="bg-white rounded-2xl p-4 sm:p-5 border border-slate-200/80 shadow-sm">
+                        <div class="flex items-center justify-between mb-3.5">
+                            <h2 class="font-bold text-ecol-dark text-base" id="att-form-title">Ruční záznam docházky</h2>
+                            <button id="att-cancel-edit" onclick="resetAttendanceForm()" class="hidden text-xs font-bold text-rose-600 bg-rose-50 px-3 py-1.5 rounded-lg">Zrušit úpravu</button>
+                        </div>
+                        <form id="attendance-form" onsubmit="saveAttendance(event)" class="grid grid-cols-2 sm:grid-cols-6 gap-3">
+                            <input type="hidden" id="att-id">
+                            <div class="col-span-2 sm:col-span-2">
+                                <label class="block text-xs font-semibold text-slate-600 mb-1">Datum</label>
+                                <input type="date" id="att-date" required class="w-full rounded-xl border border-slate-300 px-3 py-2.5 bg-ecol-bg focus:bg-white focus:ring-2 focus:ring-ecol-mid outline-none">
+                            </div>
+                            <div>
+                                <label class="block text-xs font-semibold text-slate-600 mb-1">Příchod</label>
+                                <input type="time" id="att-start" value="07:00" required class="w-full rounded-xl border border-slate-300 px-3 py-2.5 bg-ecol-bg focus:bg-white focus:ring-2 focus:ring-ecol-mid outline-none">
+                            </div>
+                            <div>
+                                <label class="block text-xs font-semibold text-slate-600 mb-1">Odchod</label>
+                                <input type="time" id="att-end" value="15:30" required class="w-full rounded-xl border border-slate-300 px-3 py-2.5 bg-ecol-bg focus:bg-white focus:ring-2 focus:ring-ecol-mid outline-none">
+                            </div>
+                            <div>
+                                <label class="block text-xs font-semibold text-slate-600 mb-1">Pauza (min)</label>
+                                <input type="number" id="att-break" value="30" min="0" max="240" class="w-full rounded-xl border border-slate-300 px-3 py-2.5 bg-ecol-bg focus:bg-white focus:ring-2 focus:ring-ecol-mid outline-none">
+                            </div>
+                            <div>
+                                <label class="block text-xs font-semibold text-slate-600 mb-1">Režim dne</label>
+                                <select id="att-mode" class="w-full rounded-xl border border-slate-300 px-3 py-2.5 bg-ecol-bg focus:bg-white focus:ring-2 focus:ring-ecol-mid outline-none">
+                                    <option value="office">🏢 Kancelář</option>
+                                    <option value="trip">🚗 Cesta</option>
+                                </select>
+                            </div>
+                            <div class="col-span-2 sm:col-span-3">
+                                <label class="block text-xs font-semibold text-slate-600 mb-1">Projekt / Zakázka</label>
+                                <input type="text" id="att-project" list="project-suggestions" placeholder="Např. Kancelář ECOL, JE Temelín..." class="w-full rounded-xl border border-slate-300 px-3 py-2.5 bg-ecol-bg focus:bg-white focus:ring-2 focus:ring-ecol-mid outline-none">
+                            </div>
+                            <div class="col-span-2 sm:col-span-3">
+                                <label class="block text-xs font-semibold text-slate-600 mb-1">Poznámka</label>
+                                <input type="text" id="att-note" placeholder="Volitelná poznámka..." class="w-full rounded-xl border border-slate-300 px-3 py-2.5 bg-ecol-bg focus:bg-white focus:ring-2 focus:ring-ecol-mid outline-none">
+                            </div>
+                            <div class="col-span-2 sm:col-span-6 pt-1">
+                                <button type="submit" class="w-full sm:w-auto sm:float-right bg-ecol-dark hover:bg-ecol-mid active:scale-95 text-white font-bold text-sm px-6 py-3 rounded-xl shadow-sm transition-all">
+                                    <i class="fa-solid fa-save mr-1.5"></i> Uložit záznam
+                                </button>
+                            </div>
+                        </form>
+                    </div>
+
+                    <!-- Historie docházky -->
+                    <div class="space-y-2.5" id="attendance-list"></div>
+                </section>
+
+                <!-- ==================== 2. CESŤÁK ==================== -->
+                <section id="tab-trips" class="tab-content hidden space-y-5">
+
+                    <!-- Souhrn + sazby -->
+                    <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                        <div class="bg-white rounded-2xl p-4 border border-slate-200/80 shadow-sm flex items-center justify-between">
+                            <div>
+                                <span class="text-xs font-bold text-slate-500 uppercase">K proplacení (měsíc)</span>
+                                <div class="text-2xl font-extrabold text-ecol-dark mt-0.5" id="trips-sum-total">0 Kč</div>
+                                <span class="text-xs text-slate-500" id="trips-sum-count">0 pracovních cest</span>
+                            </div>
+                            <div class="w-12 h-12 rounded-2xl bg-ecol-light text-ecol-mid flex items-center justify-center text-xl">
+                                <i class="fa-solid fa-coins"></i>
+                            </div>
+                        </div>
+
+                        <div class="bg-white rounded-2xl p-4 border border-slate-200/80 shadow-sm flex items-center justify-between">
+                            <div>
+                                <span class="text-xs font-bold text-slate-500 uppercase">Stravné ČR 2026</span>
+                                <div class="text-sm font-extrabold text-ecol-dark mt-1" id="rates-summary-text">155 / 236 / 370 Kč</div>
+                                <span class="text-xs text-slate-500">5–12 h / 12–18 h / nad 18 h</span>
+                            </div>
+                            <button onclick="openRatesModal()" class="bg-ecol-light hover:bg-ecol-mid hover:text-white text-ecol-dark text-xs font-bold px-3.5 py-2.5 rounded-xl transition-colors">
+                                <i class="fa-solid fa-sliders mr-1"></i> Sazby
+                            </button>
+                        </div>
+                    </div>
+
+                    <!-- Formulář cesťáku s uzamčením v režimu KANCELÁŘ -->
+                    <div class="relative bg-white rounded-2xl p-4 sm:p-5 border border-slate-200/80 shadow-sm overflow-hidden">
+
+                        <!-- PŘEKRYVNÝ ZÁMEK PRO REŽIM KANCELÁŘ -->
+                        <div id="trip-office-lock" class="hidden absolute inset-0 z-10 bg-white/85 backdrop-blur-[3px] flex flex-col items-center justify-center text-center p-6">
+                            <div class="w-16 h-16 rounded-2xl bg-ecol-light text-ecol-dark flex items-center justify-center text-3xl mb-3 shadow-inner">
+                                <i class="fa-solid fa-lock"></i>
+                            </div>
+                            <h3 class="text-base sm:text-lg font-extrabold text-ecol-dark max-w-md">
+                                Dnešní režim je nastaven na KANCELÁŘ
+                            </h3>
+                            <p class="text-xs sm:text-sm text-slate-600 mt-1.5 max-w-md">
+                                Vyplňování cestovního příkazu je zablokováno. Historie dříve uložených cesťáků níže zůstává plně čitelná.
+                            </p>
+                            <button onclick="setDayMode('trip')" class="mt-4 bg-ecol-dark hover:bg-ecol-mid active:scale-95 text-white font-bold text-sm px-5 py-3 rounded-xl shadow-md transition-all inline-flex items-center gap-2">
+                                <span>🚗 Přepnout na režim CESTA</span>
+                            </button>
+                        </div>
+
+                        <h2 class="font-bold text-ecol-dark text-base mb-4 flex items-center gap-2">
+                            <i class="fa-solid fa-suitcase-rolling text-ecol-mid"></i> Nový cestovní příkaz
+                        </h2>
+
+                        <form id="trip-form" onsubmit="saveTrip(event)" class="space-y-4">
+                            <fieldset id="trip-fieldset" class="space-y-4">
+                                <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                                    <div>
+                                        <label class="block text-xs font-semibold text-slate-600 mb-1">Odjezd (datum a čas)</label>
+                                        <input type="datetime-local" id="trip-start" required oninput="updateTripPreview()" class="w-full rounded-xl border border-slate-300 px-3 py-2.5 bg-ecol-bg focus:bg-white outline-none focus:ring-2 focus:ring-ecol-mid">
+                                    </div>
+                                    <div>
+                                        <label class="block text-xs font-semibold text-slate-600 mb-1">Návrat (datum a čas)</label>
+                                        <input type="datetime-local" id="trip-end" required oninput="updateTripPreview()" class="w-full rounded-xl border border-slate-300 px-3 py-2.5 bg-ecol-bg focus:bg-white outline-none focus:ring-2 focus:ring-ecol-mid">
+                                    </div>
+                                </div>
+
+                                <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                                    <div>
+                                        <label class="block text-xs font-semibold text-slate-600 mb-1">Cíl cesty</label>
+                                        <input type="text" id="trip-to" required placeholder="Např. JE Temelín, Brno..." class="w-full rounded-xl border border-slate-300 px-3 py-2.5 bg-ecol-bg focus:bg-white outline-none focus:ring-2 focus:ring-ecol-mid">
+                                    </div>
+                                    <div>
+                                        <label class="block text-xs font-semibold text-slate-600 mb-1">Projekt / Zakázka</label>
+                                        <input type="text" id="trip-project" list="project-suggestions" placeholder="Např. JE Temelín – Servis" class="w-full rounded-xl border border-slate-300 px-3 py-2.5 bg-ecol-bg focus:bg-white outline-none focus:ring-2 focus:ring-ecol-mid">
+                                    </div>
+                                </div>
+
+                                <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                                    <div>
+                                        <label class="block text-xs font-semibold text-slate-600 mb-1">Účel cesty</label>
+                                        <input type="text" id="trip-purpose" required placeholder="Servisní zásah, jednání..." class="w-full rounded-xl border border-slate-300 px-3 py-2.5 bg-ecol-bg focus:bg-white outline-none focus:ring-2 focus:ring-ecol-mid">
+                                    </div>
+                                    <div>
+                                        <label class="block text-xs font-semibold text-slate-600 mb-1">Dopravní prostředek</label>
+                                        <select id="trip-transport" class="w-full rounded-xl border border-slate-300 px-3 py-2.5 bg-ecol-bg focus:bg-white outline-none focus:ring-2 focus:ring-ecol-mid">
+                                            <option value="Služební auto">Služební auto</option>
+                                            <option value="Soukromé auto">Soukromé auto</option>
+                                            <option value="Vlak / Autobus">Vlak / Autobus</option>
+                                            <option value="MHD / Letadlo">MHD / Letadlo</option>
+                                        </select>
+                                    </div>
+                                </div>
+
+                                <div class="bg-ecol-bg rounded-2xl p-3.5 border border-slate-200">
+                                    <span class="block text-xs font-bold text-ecol-dark mb-2">Bezplatně poskytnuté jídlo (krátí stravné dle zákona):</span>
+                                    <div class="flex flex-wrap gap-4">
+                                        <label class="inline-flex items-center gap-2 text-sm font-medium cursor-pointer">
+                                            <input type="checkbox" id="trip-breakfast" onchange="updateTripPreview()" class="w-5 h-5 rounded accent-ecol-mid"> Snídaně
+                                        </label>
+                                        <label class="inline-flex items-center gap-2 text-sm font-medium cursor-pointer">
+                                            <input type="checkbox" id="trip-lunch" onchange="updateTripPreview()" class="w-5 h-5 rounded accent-ecol-mid"> Oběd
+                                        </label>
+                                        <label class="inline-flex items-center gap-2 text-sm font-medium cursor-pointer">
+                                            <input type="checkbox" id="trip-dinner" onchange="updateTripPreview()" class="w-5 h-5 rounded accent-ecol-mid"> Večeře
+                                        </label>
+                                    </div>
+                                </div>
+
+                                <div class="grid grid-cols-3 gap-2.5">
+                                    <div>
+                                        <label class="block text-xs font-semibold text-slate-600 mb-1">Ubytování (Kč)</label>
+                                        <input type="number" id="trip-acc" min="0" value="0" oninput="updateTripPreview()" class="w-full rounded-xl border border-slate-300 px-3 py-2.5 bg-ecol-bg focus:bg-white outline-none focus:ring-2 focus:ring-ecol-mid">
+                                    </div>
+                                    <div>
+                                        <label class="block text-xs font-semibold text-slate-600 mb-1">Parkovné (Kč)</label>
+                                        <input type="number" id="trip-park" min="0" value="0" oninput="updateTripPreview()" class="w-full rounded-xl border border-slate-300 px-3 py-2.5 bg-ecol-bg focus:bg-white outline-none focus:ring-2 focus:ring-ecol-mid">
+                                    </div>
+                                    <div>
+                                        <label class="block text-xs font-semibold text-slate-600 mb-1">Jízdné / Jiné (Kč)</label>
+                                        <input type="number" id="trip-fare" min="0" value="0" oninput="updateTripPreview()" class="w-full rounded-xl border border-slate-300 px-3 py-2.5 bg-ecol-bg focus:bg-white outline-none focus:ring-2 focus:ring-ecol-mid">
+                                    </div>
+                                </div>
+
+                                <div class="bg-ecol-dark text-white rounded-2xl p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                                    <div class="flex flex-wrap gap-x-5 gap-y-1 text-xs sm:text-sm">
+                                        <div><span class="text-sky-200">Délka:</span> <strong id="prev-hours">0,0 h</strong></div>
+                                        <div><span class="text-sky-200">Stravné:</span> <strong id="prev-meal">0 Kč</strong></div>
+                                        <div><span class="text-sky-200">Výdaje:</span> <strong id="prev-exp">0 Kč</strong></div>
+                                    </div>
+                                    <div class="flex items-center justify-between sm:justify-end gap-4 pt-2 sm:pt-0 border-t sm:border-0 border-white/15">
+                                        <div>
+                                            <span class="block text-[11px] text-sky-200">Celkem k proplacení</span>
+                                            <span class="text-xl font-extrabold text-white" id="prev-total">0 Kč</span>
+                                        </div>
+                                        <button type="submit" class="bg-white hover:bg-ecol-light active:scale-95 text-ecol-dark font-extrabold text-sm px-5 py-3 rounded-xl transition-all">
+                                            <i class="fa-solid fa-plus mr-1"></i> Uložit
+                                        </button>
+                                    </div>
+                                </div>
+                            </fieldset>
+                        </form>
+                    </div>
+
+                    <!-- Historie cesťáků -->
+                    <div class="space-y-2.5" id="trips-list"></div>
+                </section>
+
+                <!-- ==================== 3. KNIHA JÍZD ==================== -->
+                <section id="tab-logbook" class="tab-content hidden space-y-5">
+
+                    <!-- RYCHLÁ TRASA DOMOV <-> PRÁCE -->
+                    <div id="commute-card" class="bg-white rounded-3xl p-4 sm:p-5 border-2 border-ecol-mid/25 shadow-sm space-y-3 transition-all">
+                        <div class="flex items-center justify-between gap-2">
+                            <div>
+                                <div class="flex items-center gap-2 flex-wrap">
+                                    <span class="text-xs font-extrabold uppercase tracking-wider text-ecol-dark">Rychlá trasa Domov ↔ Práce</span>
+                                    <span id="commute-office-tag" class="hidden text-[10px] font-bold bg-ecol-dark text-white px-2 py-0.5 rounded-full">Režim KANCELÁŘ</span>
+                                </div>
+                                <p id="commute-summary" class="text-xs text-slate-500 mt-0.5">Nastavte si pravidelnou trasu pro zapsání jedním kliknutím.</p>
+                            </div>
+                            <button onclick="openCommuteModal()" class="shrink-0 bg-ecol-light hover:bg-ecol-mid hover:text-white text-ecol-dark text-xs font-bold px-3 py-2 rounded-xl transition-colors">
+                                <i class="fa-solid fa-sliders mr-1"></i> Nastavit
+                            </button>
+                        </div>
+
+                        <div class="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                            <div class="flex gap-1.5">
+                                <button onclick="applyCommute('toWork', false)" class="flex-1 bg-ecol-dark hover:bg-ecol-mid active:scale-[0.98] text-white font-bold text-xs sm:text-sm py-3 px-3 rounded-xl shadow-sm transition-all text-left flex items-center justify-between">
+                                    <span>🏠 → 🏢 Z domu do práce</span>
+                                    <span class="text-[11px] bg-white/15 px-2 py-0.5 rounded-lg" id="commute-km-badge-1">0 km</span>
+                                </button>
+                                <button onclick="applyCommute('toWork', true)" class="bg-emerald-600 hover:bg-emerald-700 active:scale-95 text-white font-bold text-xs px-3 rounded-xl shadow-sm transition-all shrink-0" title="Rychle zapsat bez dalších úprav">
+                                    <i class="fa-solid fa-bolt"></i>
+                                </button>
+                            </div>
+                            <div class="flex gap-1.5">
+                                <button onclick="applyCommute('toHome', false)" class="flex-1 bg-ecol-mid hover:bg-ecol-dark active:scale-[0.98] text-white font-bold text-xs sm:text-sm py-3 px-3 rounded-xl shadow-sm transition-all text-left flex items-center justify-between">
+                                    <span>🏢 → 🏠 Z práce domů</span>
+                                    <span class="text-[11px] bg-white/15 px-2 py-0.5 rounded-lg" id="commute-km-badge-2">0 km</span>
+                                </button>
+                                <button onclick="applyCommute('toHome', true)" class="bg-emerald-600 hover:bg-emerald-700 active:scale-95 text-white font-bold text-xs px-3 rounded-xl shadow-sm transition-all shrink-0" title="Rychle zapsat bez dalších úprav">
+                                    <i class="fa-solid fa-bolt"></i>
+                                </button>
+                            </div>
+                        </div>
+                        <p class="text-[11px] text-slate-400">Tip: Kliknutím na trasu předvyplníte formulář (můžete doplnit fotku tachometru). Zelený blesk <i class="fa-solid fa-bolt text-emerald-600"></i> jízdu rovnou zapíše.</p>
+                    </div>
+
+                    <!-- Souhrn km -->
+                    <div class="grid grid-cols-3 gap-3">
+                        <div class="bg-white rounded-2xl p-3.5 sm:p-4 border border-slate-200/80 shadow-sm">
+                            <span class="text-[11px] font-bold text-slate-500 uppercase block">Celkem km</span>
+                            <span class="text-lg sm:text-2xl font-extrabold text-ecol-dark mt-0.5 block" id="log-sum-all">0 km</span>
+                        </div>
+                        <div class="bg-white rounded-2xl p-3.5 sm:p-4 border border-slate-200/80 shadow-sm">
+                            <span class="text-[11px] font-bold text-ecol-mid uppercase block">Služební</span>
+                            <span class="text-lg sm:text-2xl font-extrabold text-ecol-mid mt-0.5 block" id="log-sum-biz">0 km</span>
+                        </div>
+                        <div class="bg-white rounded-2xl p-3.5 sm:p-4 border border-slate-200/80 shadow-sm">
+                            <span class="text-[11px] font-bold text-slate-500 uppercase block">Soukromé</span>
+                            <span class="text-lg sm:text-2xl font-extrabold text-slate-700 mt-0.5 block" id="log-sum-priv">0 km</span>
+                        </div>
+                    </div>
+
+                    <!-- FORMULÁŘ NOVÉ JÍZDY S OCR FOCENÍM TACHOMETRU -->
+                    <div class="bg-white rounded-2xl p-4 sm:p-5 border border-slate-200/80 shadow-sm">
+                        <h2 class="font-bold text-ecol-dark text-base mb-4 flex items-center gap-2">
+                            <i class="fa-solid fa-car text-ecol-mid"></i> Zapsat novou jízdu
+                        </h2>
+                        <form id="ride-form" onsubmit="saveRide(event)" class="space-y-4">
+                            <div class="grid grid-cols-2 sm:grid-cols-3 gap-3">
+                                <div>
+                                    <label class="block text-xs font-semibold text-slate-600 mb-1">Datum</label>
+                                    <input type="date" id="ride-date" required class="w-full rounded-xl border border-slate-300 px-3 py-2.5 bg-ecol-bg focus:bg-white outline-none focus:ring-2 focus:ring-ecol-mid">
+                                </div>
+                                <div>
+                                    <label class="block text-xs font-semibold text-slate-600 mb-1">Vozidlo / SPZ</label>
+                                    <input type="text" id="ride-vehicle" list="vehicle-suggestions" required placeholder="Škoda Octavia (4S2 8841)" oninput="prefillOdometerFromVehicle()" class="w-full rounded-xl border border-slate-300 px-3 py-2.5 bg-ecol-bg focus:bg-white outline-none focus:ring-2 focus:ring-ecol-mid">
+                                    <datalist id="vehicle-suggestions"></datalist>
+                                </div>
+                                <div class="col-span-2 sm:col-span-1">
+                                    <label class="block text-xs font-semibold text-slate-600 mb-1">Typ jízdy</label>
+                                    <select id="ride-type" class="w-full rounded-xl border border-slate-300 px-3 py-2.5 bg-ecol-bg focus:bg-white outline-none focus:ring-2 focus:ring-ecol-mid">
+                                        <option value="Služební">Služební</option>
+                                        <option value="Soukromá">Soukromá</option>
+                                    </select>
+                                </div>
+                            </div>
+
+                            <div class="grid grid-cols-2 sm:grid-cols-3 gap-3">
+                                <div>
+                                    <label class="block text-xs font-semibold text-slate-600 mb-1">Odkud</label>
+                                    <input type="text" id="ride-from" required placeholder="Místo výjezdu" class="w-full rounded-xl border border-slate-300 px-3 py-2.5 bg-ecol-bg focus:bg-white outline-none focus:ring-2 focus:ring-ecol-mid">
+                                </div>
+                                <div>
+                                    <label class="block text-xs font-semibold text-slate-600 mb-1">Kam</label>
+                                    <input type="text" id="ride-to" required placeholder="Cíl jízdy" class="w-full rounded-xl border border-slate-300 px-3 py-2.5 bg-ecol-bg focus:bg-white outline-none focus:ring-2 focus:ring-ecol-mid">
+                                </div>
+                                <div class="col-span-2 sm:col-span-1">
+                                    <label class="block text-xs font-semibold text-slate-600 mb-1">Účel cesty</label>
+                                    <input type="text" id="ride-purpose" required placeholder="Servisní zásah / Cesta do práce" class="w-full rounded-xl border border-slate-300 px-3 py-2.5 bg-ecol-bg focus:bg-white outline-none focus:ring-2 focus:ring-ecol-mid">
+                                </div>
+                            </div>
+
+                            <!-- TACHOMETR PŘED A PO + VYFOTIT + OCR -->
+                            <div class="grid grid-cols-1 sm:grid-cols-2 gap-3.5 pt-1">
+                                <!-- BLOK PŘED -->
+                                <div class="bg-ecol-bg rounded-2xl p-3.5 border border-slate-200 space-y-2.5">
+                                    <div class="flex items-center justify-between gap-2">
+                                        <label class="text-xs font-extrabold text-ecol-dark uppercase">Tachometr PŘED (km)</label>
+                                        <label class="inline-flex items-center gap-1.5 bg-ecol-dark hover:bg-ecol-mid active:scale-95 text-white text-xs font-bold px-3 py-2 rounded-xl cursor-pointer shadow-sm transition-all">
+                                            <span>📷 Vyfotit PŘED</span>
+                                            <input type="file" id="photo-input-before" accept="image/*" capture="environment" onchange="handleOdometerPhoto(event, 'before')" class="hidden">
+                                        </label>
+                                    </div>
+                                    <input type="number" id="ride-odo-start" required min="0" oninput="syncRideKm('start')" placeholder="Např. 92410" class="w-full rounded-xl border border-slate-300 px-3 py-2.5 bg-white font-bold text-ecol-dark outline-none focus:ring-2 focus:ring-ecol-mid">
+
+                                    <div id="ocr-status-before" class="hidden text-xs font-bold text-ecol-mid flex items-center gap-1.5">
+                                        <i class="fa-solid fa-spinner fa-spin"></i> <span>🔍 Čtu čísla z tachometru...</span>
+                                    </div>
+                                    <div id="ocr-candidates-before" class="hidden flex flex-wrap gap-1.5"></div>
+                                    <div id="photo-preview-before" class="hidden flex items-center gap-2.5 bg-white p-2 rounded-xl border border-slate-200">
+                                        <img id="photo-img-before" src="" alt="Tachometr PŘED" onclick="openPhotoModal(this.src, 'Tachometr PŘED')" class="w-16 h-12 rounded-lg object-cover cursor-pointer border border-slate-200">
+                                        <div class="flex-1 min-w-0">
+                                            <p class="text-[11px] font-bold text-ecol-dark truncate">Fotka PŘED přiložena</p>
+                                            <p class="text-[10px] text-slate-400">Klepnutím zvětšíte</p>
+                                        </div>
+                                        <button type="button" onclick="clearOdometerPhoto('before')" class="w-8 h-8 rounded-lg bg-rose-50 text-rose-600 hover:bg-rose-100 flex items-center justify-center">
+                                            <i class="fa-solid fa-trash text-xs"></i>
+                                        </button>
+                                    </div>
+                                </div>
+
+                                <!-- BLOK PO -->
+                                <div class="bg-ecol-bg rounded-2xl p-3.5 border border-slate-200 space-y-2.5">
+                                    <div class="flex items-center justify-between gap-2">
+                                        <label class="text-xs font-extrabold text-ecol-dark uppercase">Tachometr PO (km)</label>
+                                        <label class="inline-flex items-center gap-1.5 bg-ecol-mid hover:bg-ecol-dark active:scale-95 text-white text-xs font-bold px-3 py-2 rounded-xl cursor-pointer shadow-sm transition-all">
+                                            <span>📷 Vyfotit PO</span>
+                                            <input type="file" id="photo-input-after" accept="image/*" capture="environment" onchange="handleOdometerPhoto(event, 'after')" class="hidden">
+                                        </label>
+                                    </div>
+                                    <input type="number" id="ride-odo-end" required min="0" oninput="syncRideKm('end')" placeholder="Např. 92445" class="w-full rounded-xl border border-slate-300 px-3 py-2.5 bg-white font-bold text-ecol-dark outline-none focus:ring-2 focus:ring-ecol-mid">
+
+                                    <div id="ocr-status-after" class="hidden text-xs font-bold text-ecol-mid flex items-center gap-1.5">
+                                        <i class="fa-solid fa-spinner fa-spin"></i> <span>🔍 Čtu čísla z tachometru...</span>
+                                    </div>
+                                    <div id="ocr-candidates-after" class="hidden flex flex-wrap gap-1.5"></div>
+                                    <div id="photo-preview-after" class="hidden flex items-center gap-2.5 bg-white p-2 rounded-xl border border-slate-200">
+                                        <img id="photo-img-after" src="" alt="Tachometr PO" onclick="openPhotoModal(this.src, 'Tachometr PO')" class="w-16 h-12 rounded-lg object-cover cursor-pointer border border-slate-200">
+                                        <div class="flex-1 min-w-0">
+                                            <p class="text-[11px] font-bold text-ecol-dark truncate">Fotka PO přiložena</p>
+                                            <p class="text-[10px] text-slate-400">Klepnutím zvětšíte</p>
+                                        </div>
+                                        <button type="button" onclick="clearOdometerPhoto('after')" class="w-8 h-8 rounded-lg bg-rose-50 text-rose-600 hover:bg-rose-100 flex items-center justify-center">
+                                            <i class="fa-solid fa-trash text-xs"></i>
+                                        </button>
+                                    </div>
+                                </div>
+                            </div>
+
+                            <!-- Ujeto km + Uložit -->
+                            <div class="flex flex-col sm:flex-row sm:items-end justify-between gap-3 pt-1">
+                                <div class="w-full sm:w-48">
+                                    <label class="block text-xs font-bold text-ecol-mid mb-1">Ujeto celkem (km)</label>
+                                    <input type="number" id="ride-km" required min="1" oninput="syncRideKm('km')" class="w-full rounded-xl border-2 border-ecol-mid/40 bg-ecol-light/60 px-3.5 py-2.5 font-extrabold text-ecol-dark outline-none focus:ring-2 focus:ring-ecol-mid">
+                                </div>
+                                <button type="submit" class="w-full sm:w-auto bg-ecol-dark hover:bg-ecol-mid active:scale-95 text-white font-extrabold text-sm px-7 py-3 rounded-xl shadow-md transition-all">
+                                    <i class="fa-solid fa-plus mr-1.5"></i> Zapsat jízdu
+                                </button>
+                            </div>
+                        </form>
+                    </div>
+
+                    <!-- Seznam jízd -->
+                    <div class="space-y-2.5" id="rides-list"></div>
+                </section>
+
+                <!-- ==================== 4. EXPORT & SDÍLENÍ ÚČETNÍ ==================== -->
+                <section id="tab-export" class="tab-content hidden space-y-5">
+
+                    <!-- Nastavení údajů pro export -->
+                    <div class="bg-white rounded-2xl p-4 sm:p-5 border border-slate-200/80 shadow-sm space-y-3.5">
+                        <h2 class="font-bold text-ecol-dark text-base flex items-center gap-2">
+                            <i class="fa-solid fa-user-tie text-ecol-mid"></i> Údaje pro export a účetní
+                        </h2>
+                        <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                            <div>
+                                <label class="block text-xs font-semibold text-slate-600 mb-1">Jméno a příjmení zaměstnance</label>
+                                <input type="text" id="exp-employee-name" placeholder="Např. Jan Novák" oninput="saveExportProfile()" class="w-full rounded-xl border border-slate-300 px-3 py-2.5 bg-ecol-bg focus:bg-white outline-none focus:ring-2 focus:ring-ecol-mid">
+                            </div>
+                            <div>
+                                <label class="block text-xs font-semibold text-slate-600 mb-1">E-mail účetní</label>
+                                <input type="email" id="exp-accountant-email" placeholder="ucetni@ecolindustrial.cz" oninput="saveExportProfile()" class="w-full rounded-xl border border-slate-300 px-3 py-2.5 bg-ecol-bg focus:bg-white outline-none focus:ring-2 focus:ring-ecol-mid">
+                            </div>
+                        </div>
+                    </div>
+
+                    <!-- Výběr období exportu -->
+                    <div class="bg-white rounded-2xl p-4 sm:p-5 border border-slate-200/80 shadow-sm space-y-4">
+                        <h2 class="font-bold text-ecol-dark text-base flex items-center gap-2">
+                            <i class="fa-solid fa-calendar-days text-ecol-mid"></i> Období exportu
+                        </h2>
+
+                        <div class="grid grid-cols-3 gap-2">
+                            <button id="exp-scope-day" onclick="setExportScope('day')" class="py-2.5 px-2 rounded-xl border-2 text-xs sm:text-sm font-bold transition-all">
+                                📅 Konkrétní den
+                            </button>
+                            <button id="exp-scope-month" onclick="setExportScope('month')" class="py-2.5 px-2 rounded-xl border-2 text-xs sm:text-sm font-bold transition-all">
+                                🗓️ Celý měsíc
+                            </button>
+                            <button id="exp-scope-all" onclick="setExportScope('all')" class="py-2.5 px-2 rounded-xl border-2 text-xs sm:text-sm font-bold transition-all">
+                                📦 Všechna data
+                            </button>
+                        </div>
+
+                        <div id="exp-picker-day" class="hidden">
+                            <label class="block text-xs font-semibold text-slate-600 mb-1">Vyberte den</label>
+                            <input type="date" id="exp-date-value" onchange="renderExport()" class="w-full sm:w-64 rounded-xl border border-slate-300 px-3 py-2.5 bg-ecol-bg focus:bg-white outline-none focus:ring-2 focus:ring-ecol-mid">
+                        </div>
+
+                        <div id="exp-picker-month">
+                            <label class="block text-xs font-semibold text-slate-600 mb-1">Vyberte měsíc</label>
+                            <input type="month" id="exp-month-value" onchange="renderExport()" class="w-full sm:w-64 rounded-xl border border-slate-300 px-3 py-2.5 bg-ecol-bg focus:bg-white outline-none focus:ring-2 focus:ring-ecol-mid">
+                        </div>
+                    </div>
+
+                    <!-- Živý souhrn vybraného období -->
+                    <div class="grid grid-cols-3 gap-3">
+                        <div class="bg-white rounded-2xl p-3.5 sm:p-4 border border-slate-200/80 shadow-sm">
+                            <span class="text-[11px] font-bold text-slate-500 uppercase block">Docházka</span>
+                            <span class="text-base sm:text-xl font-extrabold text-ecol-dark mt-0.5 block" id="exp-sum-hours">0,0 h</span>
+                            <span class="text-[11px] text-slate-500" id="exp-sum-shifts">0 směn</span>
+                        </div>
+                        <div class="bg-white rounded-2xl p-3.5 sm:p-4 border border-slate-200/80 shadow-sm">
+                            <span class="text-[11px] font-bold text-slate-500 uppercase block">Cesťáky</span>
+                            <span class="text-base sm:text-xl font-extrabold text-ecol-mid mt-0.5 block" id="exp-sum-trips-czk">0 Kč</span>
+                            <span class="text-[11px] text-slate-500" id="exp-sum-trips-cnt">0 cest</span>
+                        </div>
+                        <div class="bg-white rounded-2xl p-3.5 sm:p-4 border border-slate-200/80 shadow-sm">
+                            <span class="text-[11px] font-bold text-slate-500 uppercase block">Kniha jízd</span>
+                            <span class="text-base sm:text-xl font-extrabold text-ecol-dark mt-0.5 block" id="exp-sum-km">0 km</span>
+                            <span class="text-[11px] text-slate-500" id="exp-sum-rides-cnt">0 jízd</span>
+                        </div>
+                    </div>
+
+                    <!-- Hlavní akce: Sdílet Excel účetní & Stáhnout Excel -->
+                    <div class="bg-gradient-to-br from-ecol-dark via-ecol-mid to-[#0068C9] rounded-3xl p-5 sm:p-6 text-white shadow-xl space-y-3.5">
+                        <div>
+                            <h3 class="font-extrabold text-lg">Kompletní Excel pro účetní (.xlsx)</h3>
+                            <p class="text-xs text-sky-100 mt-0.5">Obsahuje 4 listy: <strong>Souhrn</strong>, <strong>Docházka</strong>, <strong>Cesťáky</strong> a <strong>Kniha jízd</strong>.</p>
+                        </div>
+
+                        <div class="grid grid-cols-1 sm:grid-cols-2 gap-3 pt-1">
+                            <button onclick="shareExcelToAccountant()" class="w-full bg-emerald-400 hover:bg-emerald-300 active:scale-[0.98] text-slate-950 font-extrabold text-sm py-3.5 px-4 rounded-2xl shadow-lg transition-all flex items-center justify-center gap-2">
+                                <span>📤 Sdílet Excel účetní</span>
+                            </button>
+                            <button onclick="exportCompleteExcel()" class="w-full bg-white hover:bg-ecol-light active:scale-[0.98] text-ecol-dark font-extrabold text-sm py-3.5 px-4 rounded-2xl shadow-lg transition-all flex items-center justify-center gap-2">
+                                <span>📊 Stáhnout Excel (.xlsx)</span>
+                            </button>
+                        </div>
+                        <p class="text-[11px] text-sky-100/90">Na mobilu tlačítko <strong>Sdílet Excel účetní</strong> otevře sdílecí menu (E-mail, WhatsApp, Teams…) s přiloženým souborem.</p>
+                    </div>
+
+                    <!-- Sekundární akce: E-mail + CSV + Správa dat -->
+                    <div class="bg-white rounded-2xl p-4 sm:p-5 border border-slate-200/80 shadow-sm space-y-4">
+                        <button onclick="openEmailSummary()" class="w-full bg-ecol-light hover:bg-ecol-mid hover:text-white active:scale-[0.99] text-ecol-dark font-bold text-sm py-3 px-4 rounded-xl transition-all flex items-center justify-center gap-2">
+                            <span>✉️ Otevřít e-mail s textovým souhrnem</span>
+                        </button>
+
+                        <div class="space-y-2 pt-2 border-t border-slate-100">
+                            <p class="text-xs font-bold text-slate-500 uppercase">Jednotlivé soubory CSV (vybrané období)</p>
+                            <div class="grid grid-cols-3 gap-2">
+                                <button onclick="exportModuleCSV('attendance')" class="p-3 rounded-xl bg-ecol-bg hover:bg-ecol-light text-ecol-dark font-bold text-xs border border-slate-200">Docházka .CSV</button>
+                                <button onclick="exportModuleCSV('trips')" class="p-3 rounded-xl bg-ecol-bg hover:bg-ecol-light text-ecol-dark font-bold text-xs border border-slate-200">Cesťáky .CSV</button>
+                                <button onclick="exportModuleCSV('logbook')" class="p-3 rounded-xl bg-ecol-bg hover:bg-ecol-light text-ecol-dark font-bold text-xs border border-slate-200">Kniha jízd .CSV</button>
+                            </div>
+                        </div>
+
+                        <div class="pt-3 border-t border-slate-100 flex flex-wrap gap-2">
+                            <button onclick="confirmClearAllData()" class="flex-1 bg-rose-50 hover:bg-rose-100 text-rose-700 font-bold text-xs py-2.5 px-3 rounded-xl">
+                                <i class="fa-solid fa-trash-can mr-1"></i> Vymazat všechna data
+                            </button>
+                            <button onclick="confirmResetSampleData()" class="flex-1 bg-slate-100 hover:bg-slate-200 text-slate-700 font-bold text-xs py-2.5 px-3 rounded-xl">
+                                <i class="fa-solid fa-rotate-left mr-1"></i> Obnovit ukázková data
+                            </button>
+                        </div>
+                    </div>
+                </section>
+
+            </main>
+        </div>
+    </div>
+
+    <!-- ==================== SPODNÍ NAVIGACE (MOBIL – 4 HLAVNÍ ZÁLOŽKY) ==================== -->
+    <nav class="pwa-bottom-nav md:hidden fixed bottom-0 left-0 right-0 bg-white/95 backdrop-blur-md border-t border-slate-200 z-30 grid grid-cols-4 px-2 pt-1.5 shadow-[0_-4px_20px_rgba(0,59,115,0.08)]">
+        <button onclick="switchTab('attendance')" data-tab="attendance" class="mobile-nav-btn flex flex-col items-center justify-center py-1.5 rounded-2xl text-[11px] font-bold text-slate-500 transition-colors">
+            <i class="fa-solid fa-clock text-lg mb-0.5"></i>
+            <span>Docházka</span>
+        </button>
+        <button onclick="switchTab('trips')" data-tab="trips" class="mobile-nav-btn flex flex-col items-center justify-center py-1.5 rounded-2xl text-[11px] font-bold text-slate-500 transition-colors">
+            <i class="fa-solid fa-suitcase-rolling text-lg mb-0.5"></i>
+            <span>Cesťák</span>
+        </button>
+        <button onclick="switchTab('logbook')" data-tab="logbook" class="mobile-nav-btn flex flex-col items-center justify-center py-1.5 rounded-2xl text-[11px] font-bold text-slate-500 transition-colors">
+            <i class="fa-solid fa-car text-lg mb-0.5"></i>
+            <span>Kniha jízd</span>
+        </button>
+        <button onclick="switchTab('export')" data-tab="export" class="mobile-nav-btn flex flex-col items-center justify-center py-1.5 rounded-2xl text-[11px] font-bold text-slate-500 transition-colors">
+            <i class="fa-solid fa-file-excel text-lg mb-0.5"></i>
+            <span>Export</span>
+        </button>
+    </nav>
+
+    <!-- ==================== MODAL: NASTAVENÍ TRASY DOMOV <-> PRÁCE ==================== -->
+    <div id="commute-modal" class="hidden fixed inset-0 bg-slate-900/60 backdrop-blur-sm z-50 flex items-center justify-center p-4">
+        <div class="bg-white rounded-3xl max-w-md w-full p-6 shadow-2xl space-y-4">
+            <div class="flex items-center justify-between border-b border-slate-100 pb-3">
+                <h3 class="font-extrabold text-lg text-ecol-dark">Nastavit trasu Domov ↔ Práce</h3>
+                <button onclick="closeModal('commute-modal')" class="w-8 h-8 rounded-full bg-slate-100 text-slate-500 flex items-center justify-center"><i class="fa-solid fa-xmark"></i></button>
+            </div>
+            <form onsubmit="saveCommuteSettings(event)" class="space-y-3.5">
+                <div>
+                    <label class="block text-xs font-semibold text-slate-600 mb-1">🏠 Adresa / místo Domov</label>
+                    <input type="text" id="commute-home" required placeholder="Např. Kostelec nad Černými lesy" class="w-full rounded-xl border border-slate-300 px-3 py-2.5 bg-ecol-bg focus:bg-white outline-none focus:ring-2 focus:ring-ecol-mid">
+                </div>
+                <div>
+                    <label class="block text-xs font-semibold text-slate-600 mb-1">🏢 Adresa / místo Práce</label>
+                    <input type="text" id="commute-work" required placeholder="Např. Kancelář ECOL Industrial" class="w-full rounded-xl border border-slate-300 px-3 py-2.5 bg-ecol-bg focus:bg-white outline-none focus:ring-2 focus:ring-ecol-mid">
+                </div>
+                <div class="grid grid-cols-2 gap-3">
+                    <div>
+                        <label class="block text-xs font-semibold text-slate-600 mb-1">Vzdálenost (km)</label>
+                        <input type="number" id="commute-km" required min="1" placeholder="34" class="w-full rounded-xl border border-slate-300 px-3 py-2.5 bg-ecol-bg focus:bg-white outline-none focus:ring-2 focus:ring-ecol-mid">
+                    </div>
+                    <div>
+                        <label class="block text-xs font-semibold text-slate-600 mb-1">Výchozí SPZ / vozidlo</label>
+                        <input type="text" id="commute-vehicle" required placeholder="Škoda Octavia (4S2 8841)" class="w-full rounded-xl border border-slate-300 px-3 py-2.5 bg-ecol-bg focus:bg-white outline-none focus:ring-2 focus:ring-ecol-mid">
+                    </div>
+                </div>
+                <div class="flex justify-end gap-2 pt-2">
+                    <button type="button" onclick="closeModal('commute-modal')" class="px-4 py-2.5 rounded-xl text-sm font-semibold text-slate-600 hover:bg-slate-100">Zrušit</button>
+                    <button type="submit" class="px-5 py-2.5 rounded-xl text-sm font-bold bg-ecol-dark hover:bg-ecol-mid text-white">Uložit trasu</button>
+                </div>
+            </form>
+        </div>
+    </div>
+
+    <!-- ==================== MODAL: APPKA (PWA IKONA & INSTALACE) ==================== -->
+    <div id="pwa-modal" class="hidden fixed inset-0 bg-slate-900/60 backdrop-blur-sm z-50 flex items-end sm:items-center justify-center p-0 sm:p-4">
+        <div class="bg-white rounded-t-3xl sm:rounded-3xl max-w-lg w-full max-h-[92vh] overflow-y-auto p-5 sm:p-6 shadow-2xl space-y-5">
+            <div class="flex items-center justify-between border-b border-slate-100 pb-3">
+                <h3 class="font-extrabold text-lg text-ecol-dark flex items-center gap-2">
+                    <i class="fa-solid fa-mobile-screen-button text-ecol-mid"></i> ECOL Industrial – Appka
+                </h3>
+                <button onclick="closeModal('pwa-modal')" class="w-8 h-8 rounded-full bg-slate-100 text-slate-500 flex items-center justify-center"><i class="fa-solid fa-xmark"></i></button>
+            </div>
+
+            <div class="bg-ecol-bg rounded-2xl p-5 flex flex-col items-center justify-center text-center border border-slate-200">
+                <span class="text-[11px] font-bold uppercase tracking-wider text-slate-500 mb-3">Náhled ikony na ploše telefonu</span>
+                <img id="pwa-preview-icon" src="" alt="Ikona ECOL" class="w-20 h-20 rounded-[22%] shadow-xl border border-slate-200 object-cover bg-white">
+                <span class="text-xs font-bold text-ecol-dark mt-2.5">ECOL Evidence</span>
+            </div>
+
+            <div class="space-y-3">
+                <p class="text-xs font-bold text-ecol-dark uppercase tracking-wider">1. Styl ikony nebo vlastní logo</p>
+                <div class="grid grid-cols-3 gap-2">
+                    <button onclick="selectIconStyle('blue')" class="p-2.5 rounded-xl border border-slate-200 hover:border-ecol-mid flex flex-col items-center gap-1">
+                        <span class="w-8 h-8 rounded-lg bg-gradient-to-br from-ecol-dark to-ecol-mid"></span>
+                        <span class="text-[11px] font-bold text-slate-700">ECOL Modrá</span>
+                    </button>
+                    <button onclick="selectIconStyle('white')" class="p-2.5 rounded-xl border border-slate-200 hover:border-ecol-mid flex flex-col items-center gap-1">
+                        <span class="w-8 h-8 rounded-lg bg-white border-2 border-ecol-dark"></span>
+                        <span class="text-[11px] font-bold text-slate-700">ECOL Bílá</span>
+                    </button>
+                    <button onclick="selectIconStyle('dark')" class="p-2.5 rounded-xl border border-slate-200 hover:border-ecol-mid flex flex-col items-center gap-1">
+                        <span class="w-8 h-8 rounded-lg bg-slate-900"></span>
+                        <span class="text-[11px] font-bold text-slate-700">Tmavá</span>
+                    </button>
+                </div>
+
+                <div class="flex items-center gap-2">
+                    <label class="flex-1 flex items-center justify-center gap-2 bg-ecol-light hover:bg-ecol-mid hover:text-white text-ecol-dark text-xs font-bold py-3 px-4 rounded-xl cursor-pointer transition-colors">
+                        <i class="fa-solid fa-image"></i> Nahrát vlastní logo z mobilu
+                        <input type="file" accept="image/*" onchange="handleCustomLogoUpload(event)" class="hidden">
+                    </label>
+                    <button id="btn-reset-logo" onclick="resetCustomLogo()" class="hidden bg-rose-50 hover:bg-rose-100 text-rose-600 text-xs font-bold py-3 px-3.5 rounded-xl">
+                        <i class="fa-solid fa-rotate-left"></i>
+                    </button>
+                </div>
+            </div>
+
+            <div id="native-install-box" class="hidden">
+                <button onclick="triggerNativeInstall()" class="w-full bg-ecol-dark hover:bg-ecol-mid active:scale-95 text-white font-extrabold text-sm py-3.5 px-4 rounded-2xl shadow-lg flex items-center justify-center gap-2">
+                    <i class="fa-solid fa-download"></i> Nainstalovat aplikaci do telefonu
+                </button>
+            </div>
+
+            <div class="bg-ecol-bg rounded-2xl p-3.5 border border-slate-200 space-y-2 text-xs text-slate-700">
+                <div><strong class="text-ecol-dark"><i class="fa-brands fa-android text-emerald-600 mr-1"></i> Android (Chrome):</strong> Menu <strong>⋮</strong> → <strong>Přidat na plochu</strong> / <strong>Instalovat aplikaci</strong>.</div>
+                <div class="border-t border-slate-200 pt-2"><strong class="text-ecol-dark"><i class="fa-brands fa-apple mr-1"></i> iPhone (Safari):</strong> Tlačítko <strong>Sdílet</strong> → <strong>Přidat na plochu</strong>.</div>
+                <div class="border-t border-slate-200 pt-2 text-[11px] text-slate-500">Tip pro 100% nativní ikonu na GitHub Pages: stáhněte soubory níže a nahrajte je do repozitáře vedle <code>index.html</code>.</div>
+            </div>
+
+            <div class="grid grid-cols-2 gap-2.5 pt-1 border-t border-slate-100">
+                <button onclick="downloadIconPng()" class="bg-ecol-dark hover:bg-ecol-mid text-white font-bold text-xs py-3 px-3 rounded-xl">Stáhnout icon-512.png</button>
+                <button onclick="downloadManifestJson()" class="bg-ecol-light hover:bg-ecol-mid hover:text-white text-ecol-dark font-bold text-xs py-3 px-3 rounded-xl">Stáhnout manifest.json</button>
+            </div>
+        </div>
+    </div>
+
+    <!-- ==================== MODAL: SAZBY STRAVNÉHO 2026 ==================== -->
+    <div id="rates-modal" class="hidden fixed inset-0 bg-slate-900/60 backdrop-blur-sm z-50 flex items-center justify-center p-4">
+        <div class="bg-white rounded-3xl max-w-sm w-full p-6 shadow-2xl space-y-4">
+            <div class="flex items-center justify-between">
+                <h3 class="font-bold text-lg text-ecol-dark">Sazby stravného 2026</h3>
+                <button onclick="closeModal('rates-modal')" class="text-slate-400 hover:text-slate-700"><i class="fa-solid fa-xmark text-lg"></i></button>
+            </div>
+            <form onsubmit="saveRates(event)" class="space-y-3">
+                <div>
+                    <label class="block text-xs font-semibold text-slate-600 mb-1">5 až 12 hodin (Kč)</label>
+                    <input type="number" id="rate-5-12" required min="0" class="w-full rounded-xl border border-slate-300 px-3 py-2.5 outline-none focus:ring-2 focus:ring-ecol-mid">
+                </div>
+                <div>
+                    <label class="block text-xs font-semibold text-slate-600 mb-1">12 až 18 hodin (Kč)</label>
+                    <input type="number" id="rate-12-18" required min="0" class="w-full rounded-xl border border-slate-300 px-3 py-2.5 outline-none focus:ring-2 focus:ring-ecol-mid">
+                </div>
+                <div>
+                    <label class="block text-xs font-semibold text-slate-600 mb-1">Nad 18 hodin (Kč)</label>
+                    <input type="number" id="rate-18-plus" required min="0" class="w-full rounded-xl border border-slate-300 px-3 py-2.5 outline-none focus:ring-2 focus:ring-ecol-mid">
+                </div>
+                <div class="flex justify-end gap-2 pt-2">
+                    <button type="button" onclick="closeModal('rates-modal')" class="px-4 py-2.5 rounded-xl text-sm font-semibold text-slate-600 hover:bg-slate-100">Zrušit</button>
+                    <button type="submit" class="px-5 py-2.5 rounded-xl text-sm font-bold bg-ecol-dark hover:bg-ecol-mid text-white">Uložit sazby</button>
+                </div>
+            </form>
+        </div>
+    </div>
+
+    <!-- ==================== MODAL: ZVĚTŠENÍ FOTKY TACHOMETRU ==================== -->
+    <div id="photo-modal" class="hidden fixed inset-0 bg-slate-950/85 backdrop-blur-sm z-50 flex items-center justify-center p-4" onclick="closeModal('photo-modal')">
+        <div class="max-w-2xl w-full bg-white rounded-3xl p-3 shadow-2xl space-y-2" onclick="event.stopPropagation()">
+            <div class="flex items-center justify-between px-2 pt-1">
+                <span id="photo-modal-title" class="font-bold text-sm text-ecol-dark">Fotka tachometru</span>
+                <button onclick="closeModal('photo-modal')" class="w-8 h-8 rounded-full bg-slate-100 text-slate-600 flex items-center justify-center"><i class="fa-solid fa-xmark"></i></button>
+            </div>
+            <img id="photo-modal-img" src="" alt="Tachometr" class="w-full max-h-[75vh] object-contain rounded-2xl bg-slate-900">
+        </div>
+    </div>
+
+    <!-- ==================== MODAL: POTVRZENÍ ==================== -->
+    <div id="confirm-modal" class="hidden fixed inset-0 bg-slate-900/60 backdrop-blur-sm z-50 flex items-center justify-center p-4">
+        <div class="bg-white rounded-3xl max-w-sm w-full p-6 shadow-2xl space-y-4">
+            <h3 class="font-bold text-lg text-ecol-dark" id="confirm-title">Potvrzení</h3>
+            <p class="text-sm text-slate-600" id="confirm-message"></p>
+            <div class="flex justify-end gap-2 pt-2">
+                <button onclick="closeModal('confirm-modal')" class="px-4 py-2.5 rounded-xl text-sm font-semibold text-slate-600 hover:bg-slate-100">Zrušit</button>
+                <button id="confirm-ok-btn" class="px-5 py-2.5 rounded-xl text-sm font-bold bg-rose-600 hover:bg-rose-700 text-white">Potvrdit</button>
+            </div>
+        </div>
+    </div>
+
+    <!-- TOAST NOTIFIKACE -->
+    <div id="toast-container" class="fixed top-20 right-4 z-50 space-y-2 pointer-events-none"></div>
+
+    <script>
+        /* =========================================================================
+           1. STAV APLIKACE A KONSTANTY
+        ========================================================================= */
+        const STORAGE_KEY = 'ecol_industrial_evidence_v3';
+
+        const defaultRates2026 = { meal5_12: 155, meal12_18: 236, meal18Plus: 370 };
+        const defaultCommute = {
+            home: 'Kostelec nad Černými lesy',
+            work: 'Kancelář ECOL Industrial',
+            km: 34,
+            vehicle: 'Škoda Octavia (4S2 8841)'
+        };
+
+        let appData = {
+            isSample: true,
+            dayMode: 'office', // 'office' | 'trip'
+            rates: { ...defaultRates2026 },
+            commute: { ...defaultCommute },
+            exportProfile: { employeeName: '', accountantEmail: 'ucetni@ecolindustrial.cz' },
+            pwa: { style: 'blue', customLogoDataUrl: null },
+            activeShift: null,
+            attendance: [],
+            trips: [],
+            rides: []
+        };
+
+        // Aktivní filtr měsíce a roku (vždy inicializováno na aktuální datum)
+        let selectedMonth = new Date().getMonth();
+        let selectedYear = new Date().getFullYear();
+        let liveInterval = null;
+
+        // Dočasné fotky tachometru pro rozpracovaný formulář jízdy
+        let tempPhotos = { before: null, after: null };
+
+        // Stav karty Export a PWA
+        let exportScope = 'month';
+        let deferredPrompt = null;
+        let currentIcon512DataUrl = '';
+
+        /* =========================================================================
+           2. REŽIM DNE (KANCELÁŘ vs. CESTA)
+        ========================================================================= */
+        function setDayMode(mode) {
+            appData.dayMode = mode === 'trip' ? 'trip' : 'office';
+            saveData();
+            applyDayModeUI();
+            showToast(appData.dayMode === 'office' ? 'Režim dne nastaven na KANCELÁŘ.' : 'Režim dne nastaven na CESTA.');
+        }
+
+        function applyDayModeUI() {
+            const isOffice = appData.dayMode === 'office';
+            const badgeText = isOffice ? '🏢 KANCELÁŘ' : '🚗 CESTA';
+
+            document.getElementById('header-mode-badge-mobile').textContent = badgeText;
+            document.getElementById('header-mode-badge-desktop').textContent = badgeText;
+
+            const btnOffice = document.getElementById('mode-btn-office');
+            const btnTrip = document.getElementById('mode-btn-trip');
+            const hint = document.getElementById('day-mode-hint');
+
+            if (isOffice) {
+                btnOffice.className = 'p-3.5 sm:p-4 rounded-2xl border-2 border-ecol-dark bg-ecol-dark text-white text-left transition-all shadow-md flex items-center gap-2.5 sm:gap-3';
+                btnTrip.className = 'p-3.5 sm:p-4 rounded-2xl border-2 border-slate-200 bg-ecol-bg text-slate-600 hover:border-ecol-mid/50 text-left transition-all flex items-center gap-2.5 sm:gap-3';
+                hint.textContent = 'Cesťák zamčen • Rychlá trasa Domov ↔ Práce';
+            } else {
+                btnTrip.className = 'p-3.5 sm:p-4 rounded-2xl border-2 border-ecol-mid bg-ecol-mid text-white text-left transition-all shadow-md flex items-center gap-2.5 sm:gap-3';
+                btnOffice.className = 'p-3.5 sm:p-4 rounded-2xl border-2 border-slate-200 bg-ecol-bg text-slate-600 hover:border-ecol-mid/50 text-left transition-all flex items-center gap-2.5 sm:gap-3';
+                hint.textContent = 'Cesťák plně aktivní • Výjezdní režim';
+            }
+
+            const attMode = document.getElementById('att-mode');
+            if (attMode && !document.getElementById('att-id').value) {
+                attMode.value = appData.dayMode;
+            }
+
+            // Zámek formuláře Cesťáku v režimu KANCELÁŘ
+            const lockOverlay = document.getElementById('trip-office-lock');
+            const tripFieldset = document.getElementById('trip-fieldset');
+            lockOverlay.classList.toggle('hidden', !isOffice);
+            tripFieldset.disabled = isOffice;
+
+            // Zvýraznění rychlé trasy v Knize jízd
+            const commuteCard = document.getElementById('commute-card');
+            const officeTag = document.getElementById('commute-office-tag');
+            commuteCard.classList.toggle('border-ecol-dark', isOffice);
+            commuteCard.classList.toggle('ring-2', isOffice);
+            commuteCard.classList.toggle('ring-ecol-light', isOffice);
+            commuteCard.classList.toggle('border-ecol-mid/25', !isOffice);
+            officeTag.classList.toggle('hidden', !isOffice);
+        }
+
+        /* =========================================================================
+           3. PWA IKONA (SKUTEČNÝ BASE64 PNG DATA URL) & MANIFEST
+        ========================================================================= */
+        function drawEcolIconToCanvas(canvas, style = 'blue') {
+            const ctx = canvas.getContext('2d');
+            const w = canvas.width, h = canvas.height;
+            ctx.clearRect(0, 0, w, h);
+
+            if (style === 'white') {
+                ctx.fillStyle = '#FFFFFF';
+                ctx.fillRect(0, 0, w, h);
+                ctx.strokeStyle = '#003B73';
+                ctx.lineWidth = w * 0.06;
+                ctx.strokeRect(w * 0.03, h * 0.03, w * 0.94, h * 0.94);
+                ctx.fillStyle = '#003B73';
+                ctx.font = `900 ${Math.round(w * 0.28)}px Inter, Arial, sans-serif`;
+                ctx.textAlign = 'center';
+                ctx.textBaseline = 'middle';
+                ctx.fillText('ECOL', w / 2, h * 0.45);
+                ctx.fillStyle = '#0056A6';
+                ctx.font = `700 ${Math.round(w * 0.085)}px Inter, Arial, sans-serif`;
+                ctx.fillText('INDUSTRIAL', w / 2, h * 0.66);
+            } else {
+                const grad = ctx.createLinearGradient(0, 0, w, h);
+                if (style === 'dark') {
+                    grad.addColorStop(0, '#09090b');
+                    grad.addColorStop(1, '#1e293b');
+                } else {
+                    grad.addColorStop(0, '#003B73');
+                    grad.addColorStop(1, '#0056A6');
+                }
+                ctx.fillStyle = grad;
+                ctx.fillRect(0, 0, w, h);
+                ctx.fillStyle = 'rgba(255,255,255,0.12)';
+                ctx.fillRect(0, h * 0.76, w, h * 0.24);
+                ctx.fillStyle = '#FFFFFF';
+                ctx.font = `900 ${Math.round(w * 0.29)}px Inter, Arial, sans-serif`;
+                ctx.textAlign = 'center';
+                ctx.textBaseline = 'middle';
+                ctx.fillText('ECOL', w / 2, h * 0.44);
+                ctx.fillStyle = '#BAE6FD';
+                ctx.font = `700 ${Math.round(w * 0.085)}px Inter, Arial, sans-serif`;
+                ctx.fillText('INDUSTRIAL', w / 2, h * 0.65);
+                ctx.fillStyle = '#FFFFFF';
+                ctx.fillRect(w * 0.25, h * 0.85, w * 0.5, h * 0.03);
+            }
+        }
+
+        function drawCustomLogoToCanvas(canvas, img) {
+            const ctx = canvas.getContext('2d');
+            const w = canvas.width, h = canvas.height;
+            ctx.fillStyle = '#FFFFFF';
+            ctx.fillRect(0, 0, w, h);
+            const scale = Math.max(w / img.width, h / img.height);
+            ctx.drawImage(img, (w - img.width * scale) / 2, (h - img.height * scale) / 2, img.width * scale, img.height * scale);
+        }
+
+        function updatePwaIconsAndManifest() {
+            const c512 = document.getElementById('icon-canvas-512');
+            const style = appData.pwa.style || 'blue';
+
+            const finalize = () => {
+                // Skutečný base64 data URL (data:image/png;base64,...), NIKOLI blob: URL
+                currentIcon512DataUrl = c512.toDataURL('image/png');
+
+                document.getElementById('pwa-icon-512').setAttribute('href', currentIcon512DataUrl);
+                document.getElementById('pwa-apple-icon').setAttribute('href', currentIcon512DataUrl);
+                document.getElementById('pwa-preview-icon').src = currentIcon512DataUrl;
+
+                const manifestObj = {
+                    name: 'ECOL Industrial – Evidence',
+                    short_name: 'ECOL Evidence',
+                    start_url: window.location.href.split('#')[0],
+                    display: 'standalone',
+                    background_color: '#F4F7FB',
+                    theme_color: '#003B73',
+                    icons: [
+                        { src: currentIcon512DataUrl, sizes: '512x512', type: 'image/png', purpose: 'any maskable' }
+                    ]
+                };
+
+                const manifestDataUrl = 'data:application/manifest+json;charset=utf-8,' + encodeURIComponent(JSON.stringify(manifestObj));
+                document.getElementById('pwa-manifest').setAttribute('href', manifestDataUrl);
+                document.getElementById('btn-reset-logo').classList.toggle('hidden', !appData.pwa.customLogoDataUrl);
+            };
+
+            if (appData.pwa.customLogoDataUrl) {
+                const img = new Image();
+                img.onload = () => { drawCustomLogoToCanvas(c512, img); finalize(); };
+                img.onerror = () => { drawEcolIconToCanvas(c512, style); finalize(); };
+                img.src = appData.pwa.customLogoDataUrl;
+            } else {
+                drawEcolIconToCanvas(c512, style);
+                finalize();
+            }
+        }
+
+        function selectIconStyle(style) {
+            appData.pwa.style = style;
+            appData.pwa.customLogoDataUrl = null;
+            saveData();
+            updatePwaIconsAndManifest();
+            showToast('Styl ikony byl změněn.');
+        }
+
+        function handleCustomLogoUpload(e) {
+            const file = e.target.files[0];
+            if (!file) return;
+            const reader = new FileReader();
+            reader.onload = (ev) => {
+                const img = new Image();
+                img.onload = () => {
+                    const c512 = document.getElementById('icon-canvas-512');
+                    drawCustomLogoToCanvas(c512, img);
+                    appData.pwa.customLogoDataUrl = c512.toDataURL('image/png', 0.9);
+                    saveData();
+                    updatePwaIconsAndManifest();
+                    showToast('Vlastní logo bylo nastaveno.');
+                };
+                img.src = ev.target.result;
+            };
+            reader.readAsDataURL(file);
+            e.target.value = '';
+        }
+
+        function resetCustomLogo() {
+            appData.pwa.customLogoDataUrl = null;
+            saveData();
+            updatePwaIconsAndManifest();
+            showToast('Vrácena výchozí ikona ECOL.');
+        }
+
+        function downloadIconPng() {
+            const a = document.createElement('a');
+            a.href = currentIcon512DataUrl;
+            a.download = 'icon-512.png';
+            a.click();
+            showToast('Soubor icon-512.png stažen.');
+        }
+
+        function downloadManifestJson() {
+            const hostManifest = {
+                name: 'ECOL Industrial – Evidence',
+                short_name: 'ECOL Evidence',
+                start_url: './index.html',
+                display: 'standalone',
+                background_color: '#F4F7FB',
+                theme_color: '#003B73',
+                icons: [{ src: 'icon-512.png', sizes: '512x512', type: 'image/png', purpose: 'any maskable' }]
+            };
+            const a = document.createElement('a');
+            a.href = URL.createObjectURL(new Blob([JSON.stringify(hostManifest, null, 2)], { type: 'application/json' }));
+            a.download = 'manifest.json';
+            a.click();
+            showToast('Soubor manifest.json stažen.');
+        }
+
+        window.addEventListener('beforeinstallprompt', (e) => {
+            e.preventDefault();
+            deferredPrompt = e;
+            document.getElementById('native-install-box').classList.remove('hidden');
+        });
+
+        async function triggerNativeInstall() {
+            if (!deferredPrompt) return;
+            deferredPrompt.prompt();
+            const { outcome } = await deferredPrompt.userChoice;
+            if (outcome === 'accepted') {
+                showToast('Aplikace byla přidána na plochu.');
+                document.getElementById('native-install-box').classList.add('hidden');
+            }
+            deferredPrompt = null;
+        }
+
+        function openPwaModal() { openModal('pwa-modal'); }
+
+        /* =========================================================================
+           4. GPS LOKALIZACE
+        ========================================================================= */
+        function setGpsStatus(text, isLoading = false) {
+            const bar = document.getElementById('gps-status-bar');
+            document.getElementById('gps-status-text').textContent = text;
+            bar.querySelector('i').className = isLoading ? 'fa-solid fa-spinner fa-spin' : 'fa-solid fa-location-dot';
+        }
+
+        function captureGpsPosition() {
+            return new Promise((resolve) => {
+                if (!document.getElementById('gps-enabled').checked) {
+                    setGpsStatus('GPS vypnuto');
+                    return resolve({ status: 'GPS vypnuto' });
+                }
+                if (!('geolocation' in navigator)) {
+                    setGpsStatus('GPS nedostupné');
+                    return resolve({ status: 'GPS nedostupné' });
+                }
+                setGpsStatus('Zaměřuji GPS...', true);
+                navigator.geolocation.getCurrentPosition(
+                    (pos) => {
+                        const lat = +pos.coords.latitude.toFixed(6);
+                        const lng = +pos.coords.longitude.toFixed(6);
+                        const acc = Math.round(pos.coords.accuracy || 0);
+                        setGpsStatus(`GPS uloženo (±${acc} m)`);
+                        resolve({ status: 'OK', lat, lng, accuracy: acc });
+                    },
+                    () => {
+                        setGpsStatus('GPS nedostupné');
+                        resolve({ status: 'GPS nedostupné' });
+                    },
+                    { enableHighAccuracy: true, timeout: 9000, maximumAge: 0 }
+                );
+            });
+        }
+
+        function formatGpsText(gps) {
+            if (!gps) return 'GPS nedostupné';
+            return (gps.status === 'OK' && gps.lat != null) ? `${gps.lat}, ${gps.lng} (±${gps.accuracy} m)` : (gps.status || 'GPS nedostupné');
+        }
+
+        function getMapsUrl(gps) {
+            return (gps && gps.status === 'OK' && gps.lat != null) ? `https://www.google.com/maps?q=${gps.lat},${gps.lng}` : '';
+        }
+
+        function renderGpsBadge(gps, label) {
+            if (!gps) return '';
+            if (gps.status === 'OK' && gps.lat != null) {
+                return `<a href="${getMapsUrl(gps)}" target="_blank" rel="noopener noreferrer" class="inline-flex items-center gap-1 text-[11px] font-bold bg-ecol-light hover:bg-ecol-mid hover:text-white text-ecol-dark px-2.5 py-1 rounded-lg transition-colors">
+                    <span>📍 ${label}</span><span class="opacity-75 font-normal">(±${gps.accuracy} m)</span>
+                </a>`;
+            }
+            return `<span class="inline-flex items-center gap-1 text-[11px] font-semibold bg-slate-100 text-slate-500 px-2.5 py-1 rounded-lg">${label}: ${gps.status}</span>`;
+        }
+
+        /* =========================================================================
+           5. INICIALIZACE, LOCALSTORAGE A UKÁZKOVÁ DATA
+        ========================================================================= */
+        function initApp() {
+            loadData();
+            initYearSelect();
+            document.getElementById('filter-month').value = selectedMonth;
+            document.getElementById('filter-year').value = selectedYear;
+
+            const today = toISODate(new Date());
+            document.getElementById('att-date').value = today;
+            document.getElementById('ride-date').value = today;
+            document.getElementById('trip-start').value = `${today}T06:30`;
+            document.getElementById('trip-end').value = `${today}T16:30`;
+
+            document.getElementById('exp-date-value').value = today;
+            document.getElementById('exp-month-value').value = `${selectedYear}-${String(selectedMonth + 1).padStart(2, '0')}`;
+            document.getElementById('exp-employee-name').value = appData.exportProfile.employeeName || '';
+            document.getElementById('exp-accountant-email').value = appData.exportProfile.accountantEmail || 'ucetni@ecolindustrial.cz';
+            setExportScope('month');
+
+            updatePwaIconsAndManifest();
+            applyDayModeUI();
+            updateLiveUI();
+            updateTripPreview();
+            switchTab('attendance');
+        }
+
+        function loadData() {
+            try {
+                const raw = localStorage.getItem(STORAGE_KEY);
+                if (raw) {
+                    const parsed = JSON.parse(raw);
+                    appData = {
+                        ...appData,
+                        ...parsed,
+                        rates: { ...defaultRates2026, ...(parsed.rates || {}) },
+                        commute: { ...defaultCommute, ...(parsed.commute || {}) },
+                        exportProfile: { employeeName: '', accountantEmail: 'ucetni@ecolindustrial.cz', ...(parsed.exportProfile || {}) },
+                        pwa: { style: 'blue', customLogoDataUrl: null, ...(parsed.pwa || {}) }
+                    };
+                } else {
+                    seedSampleData();
+                    saveData();
+                }
+            } catch (e) {
+                seedSampleData();
+            }
+        }
+
+        function saveData() {
+            try {
+                localStorage.setItem(STORAGE_KEY, JSON.stringify(appData));
+            } catch (e) {
+                showToast('Úložiště je plné – zkuste smazat staré fotky.', 'error');
+            }
+        }
+
+        function seedSampleData() {
+            const now = new Date();
+            const y = now.getFullYear();
+            const m = String(now.getMonth() + 1).padStart(2, '0');
+
+            appData.isSample = true;
+            appData.dayMode = 'office';
+            appData.rates = { ...defaultRates2026 };
+            appData.commute = { ...defaultCommute };
+
+            appData.attendance = [
+                {
+                    id: 'a1', date: `${y}-${m}-02`, start: '07:30', end: '16:00', breakMin: 30,
+                    mode: 'office', project: 'Kancelář ECOL', note: 'Příprava technických podkladů',
+                    gpsStart: { status: 'OK', lat: 50.07554, lng: 14.43780, accuracy: 16 },
+                    gpsEnd: { status: 'OK', lat: 50.07561, lng: 14.43772, accuracy: 18 }
+                },
+                {
+                    id: 'a2', date: `${y}-${m}-03`, start: '06:30', end: '17:00', breakMin: 30,
+                    mode: 'trip', project: 'JE Temelín – Servis', note: 'Diagnostika a revize armatur',
+                    gpsStart: { status: 'OK', lat: 49.18012, lng: 14.37624, accuracy: 14 },
+                    gpsEnd: { status: 'OK', lat: 49.18035, lng: 14.37610, accuracy: 15 }
+                }
+            ];
+
+            const t1 = calcTrip({ startDateTime: `${y}-${m}-03T05:30`, endDateTime: `${y}-${m}-03T18:15`, breakfast: false, lunch: true, dinner: false, acc: 0, park: 120, fare: 0 });
+            appData.trips = [
+                { id: 't1', startDateTime: `${y}-${m}-03T05:30`, endDateTime: `${y}-${m}-03T18:15`, to: 'JE Temelín', project: 'JE Temelín – Servis', purpose: 'Servisní zásah a revize', transport: 'Služební auto', breakfast: false, lunch: true, dinner: false, acc: 0, park: 120, fare: 0, ...t1 }
+            ];
+
+            appData.rides = [
+                { id: 'r1', date: `${y}-${m}-02`, vehicle: 'Škoda Octavia (4S2 8841)', from: 'Kostelec nad Černými lesy', to: 'Kancelář ECOL Industrial', purpose: 'Cesta do práce', type: 'Služební', odoStart: 92410, odoEnd: 92444, km: 34, photoBefore: null, photoAfter: null },
+                { id: 'r2', date: `${y}-${m}-03`, vehicle: 'Škoda Octavia (4S2 8841)', from: 'Kancelář ECOL Industrial', to: 'JE Temelín a zpět', purpose: 'Servisní zásah', type: 'Služební', odoStart: 92444, odoEnd: 92720, km: 276, photoBefore: null, photoAfter: null }
+            ];
+        }
+
+        function initYearSelect() {
+            const sel = document.getElementById('filter-year');
+            const cur = new Date().getFullYear();
+            sel.innerHTML = '';
+            for (let y = cur - 2; y <= cur + 2; y++) {
+                const opt = document.createElement('option');
+                opt.className = 'text-slate-800';
+                opt.value = y;
+                opt.textContent = y;
+                sel.appendChild(opt);
+            }
+        }
+
+        /* =========================================================================
+           6. NAVIGACE A POMOCNÉ FUNKCE
+        ========================================================================= */
+        const tabTitles = { attendance: 'Docházka', trips: 'Cesťák', logbook: 'Kniha jízd', export: 'Export & Sdílení' };
+
+        function switchTab(tabId) {
+            document.querySelectorAll('.tab-content').forEach(el => el.classList.add('hidden'));
+            document.getElementById(`tab-${tabId}`).classList.remove('hidden');
+            document.getElementById('page-title').textContent = tabTitles[tabId];
+
+            document.querySelectorAll('.nav-btn').forEach(btn => {
+                const active = btn.dataset.tab === tabId;
+                btn.classList.toggle('bg-white', active);
+                btn.classList.toggle('text-ecol-dark', active);
+                btn.classList.toggle('shadow-sm', active);
+                btn.classList.toggle('text-sky-100', !active);
+                btn.classList.toggle('hover:bg-white/10', !active);
+            });
+
+            document.querySelectorAll('.mobile-nav-btn').forEach(btn => {
+                const active = btn.dataset.tab === tabId;
+                btn.classList.toggle('text-ecol-dark', active);
+                btn.classList.toggle('bg-ecol-light', active);
+                btn.classList.toggle('text-slate-500', !active);
+            });
+
+            renderAll();
+        }
+
+        function onFilterChange() {
+            selectedMonth = parseInt(document.getElementById('filter-month').value, 10);
+            selectedYear = parseInt(document.getElementById('filter-year').value, 10);
+            renderAll();
+        }
+
+        function renderAll() {
+            document.getElementById('sample-banner').classList.toggle('hidden', !appData.isSample);
+            renderAttendance();
+            renderTrips();
+            renderLogbook();
+            renderExport();
+        }
+
+        function isInSelectedMonth(dateStr) {
+            if (!dateStr) return false;
+            const d = new Date(dateStr);
+            return d.getMonth() === selectedMonth && d.getFullYear() === selectedYear;
+        }
+
+        function toISODate(d) { return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`; }
+        function formatDateCZ(str) { return str ? new Date(str).toLocaleDateString('cs-CZ') : ''; }
+        function formatDateTimeCZ(str) { return str ? new Date(str).toLocaleString('cs-CZ', { day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit' }) : ''; }
+        function formatCZK(n) { return Math.round(n || 0).toLocaleString('cs-CZ') + ' Kč'; }
+        function formatHours(h) { return (h || 0).toFixed(1).replace('.', ',') + ' h'; }
+
+        function calcWorkHours(start, end, breakMin) {
+            if (!start || !end) return 0;
+            const [sh, sm] = start.split(':').map(Number);
+            const [eh, em] = end.split(':').map(Number);
+            return +(Math.max(0, (eh * 60 + em) - (sh * 60 + sm) - (Number(breakMin) || 0)) / 60).toFixed(2);
+        }
+
+        function openModal(id) { document.getElementById(id).classList.remove('hidden'); }
+        function closeModal(id) { document.getElementById(id).classList.add('hidden'); }
+
+        function openPhotoModal(src, title) {
+            document.getElementById('photo-modal-img').src = src;
+            document.getElementById('photo-modal-title').textContent = title || 'Fotka tachometru';
+            openModal('photo-modal');
+        }
+
+        function showToast(msg, type = 'success') {
+            const c = document.getElementById('toast-container');
+            const el = document.createElement('div');
+            el.className = `${type === 'error' ? 'bg-rose-600' : 'bg-ecol-dark'} text-white px-4 py-3 rounded-2xl shadow-xl text-xs sm:text-sm font-semibold flex items-center gap-2 transition-all duration-300`;
+            el.innerHTML = `<i class="fa-solid ${type === 'error' ? 'fa-circle-exclamation' : 'fa-circle-check text-sky-300'}"></i><span>${msg}</span>`;
+            c.appendChild(el);
+            setTimeout(() => { el.classList.add('opacity-0', 'translate-y-2'); setTimeout(() => el.remove(), 300); }, 2800);
+        }
+
+        function showConfirm(title, message, onConfirm) {
+            document.getElementById('confirm-title').textContent = title;
+            document.getElementById('confirm-message').textContent = message;
+            const btn = document.getElementById('confirm-ok-btn');
+            const clone = btn.cloneNode(true);
+            btn.parentNode.replaceChild(clone, btn);
+            clone.addEventListener('click', () => { closeModal('confirm-modal'); onConfirm(); });
+            openModal('confirm-modal');
+        }
+
+        /* =========================================================================
+           7. MODUL: DOCHÁZKA (ŽIVÝ ČASOVAČ S GPS + CRUD)
+        ========================================================================= */
+        function syncLiveFields() {
+            if (!appData.activeShift) return;
+            appData.activeShift.project = document.getElementById('live-project').value.trim();
+            appData.activeShift.note = document.getElementById('live-note').value.trim();
+            saveData();
+        }
+
+        async function clockIn() {
+            if (appData.activeShift) return;
+            const btn = document.getElementById('btn-clock-in');
+            btn.disabled = true;
+            const gpsStart = await captureGpsPosition();
+            const now = new Date();
+
+            appData.activeShift = {
+                date: toISODate(now),
+                startMs: now.getTime(),
+                isPaused: false,
+                pauseStartMs: null,
+                totalPauseMs: 0,
+                mode: appData.dayMode,
+                project: document.getElementById('live-project').value.trim() || (appData.dayMode === 'office' ? 'Kancelář ECOL' : 'Výjezd'),
+                note: document.getElementById('live-note').value.trim(),
+                gpsStart
+            };
+            appData.isSample = false;
+            saveData();
+            updateLiveUI();
+            showToast('Práce zahájena.');
+        }
+
+        function togglePause() {
+            if (!appData.activeShift) return;
+            const s = appData.activeShift;
+            if (!s.isPaused) {
+                s.isPaused = true;
+                s.pauseStartMs = Date.now();
+                showToast('Pauza zahájena.');
+            } else {
+                s.totalPauseMs += (Date.now() - s.pauseStartMs);
+                s.isPaused = false;
+                s.pauseStartMs = null;
+                showToast('Pauza ukončena.');
+            }
+            saveData();
+            updateLiveUI();
+        }
+
+        async function clockOut() {
+            if (!appData.activeShift) return;
+            const btnOut = document.getElementById('btn-clock-out');
+            btnOut.disabled = true;
+            const gpsEnd = await captureGpsPosition();
+
+            const s = appData.activeShift;
+            const endMs = Date.now();
+            let totalPause = s.totalPauseMs;
+            if (s.isPaused && s.pauseStartMs) totalPause += (endMs - s.pauseStartMs);
+
+            const fmtTime = d => `${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`;
+            appData.attendance.push({
+                id: 'a-' + Date.now(),
+                date: s.date,
+                start: fmtTime(new Date(s.startMs)),
+                end: fmtTime(new Date(endMs)),
+                breakMin: Math.round(totalPause / 60000),
+                mode: s.mode || appData.dayMode,
+                project: document.getElementById('live-project').value.trim() || s.project || 'Běžná směna',
+                note: document.getElementById('live-note').value.trim() || s.note || '',
+                gpsStart: s.gpsStart || { status: 'GPS nedostupné' },
+                gpsEnd
+            });
+
+            appData.activeShift = null;
+            document.getElementById('live-project').value = '';
+            document.getElementById('live-note').value = '';
+            saveData();
+            updateLiveUI();
+            renderAll();
+            showToast('Práce ukončena a směna uložena.');
+        }
+
+        function updateLiveUI() {
+            if (liveInterval) clearInterval(liveInterval);
+
+            const badge = document.getElementById('live-badge');
+            const timerEl = document.getElementById('live-timer');
+            const metaEl = document.getElementById('live-meta');
+            const pausePill = document.getElementById('live-pause-pill');
+            const pauseText = document.getElementById('live-pause-text');
+            const btnIn = document.getElementById('btn-clock-in');
+            const btnPause = document.getElementById('btn-clock-pause');
+            const btnOut = document.getElementById('btn-clock-out');
+            const iconPause = document.getElementById('icon-pause');
+            const textPause = document.getElementById('text-pause');
+
+            if (!appData.activeShift) {
+                badge.textContent = 'Nepřihlášen';
+                badge.className = 'px-3 py-1 rounded-full text-xs font-bold bg-white/15 text-white';
+                timerEl.textContent = '00:00:00';
+                metaEl.textContent = 'Vyplňte zakázku a klepněte na Zahájit práci.';
+                pausePill.classList.add('hidden');
+                btnIn.disabled = false;
+                btnIn.classList.remove('opacity-40');
+                btnPause.disabled = true;
+                btnOut.disabled = true;
+                iconPause.className = 'fa-solid fa-pause';
+                textPause.textContent = 'Pauza';
+                return;
+            }
+
+            const s = appData.activeShift;
+            document.getElementById('live-project').value = s.project || '';
+            document.getElementById('live-note').value = s.note || '';
+            btnIn.disabled = true;
+            btnIn.classList.add('opacity-40');
+            btnPause.disabled = false;
+            btnOut.disabled = false;
+            pausePill.classList.remove('hidden');
+
+            const startD = new Date(s.startMs);
+            metaEl.textContent = `Zahájeno v ${startD.toLocaleTimeString('cs-CZ', { hour: '2-digit', minute: '2-digit' })}`;
+
+            if (s.isPaused) {
+                badge.textContent = 'Na pauze';
+                badge.className = 'px-3 py-1 rounded-full text-xs font-bold bg-amber-400/25 text-amber-200';
+                iconPause.className = 'fa-solid fa-play';
+                textPause.textContent = 'Pokračovat';
+            } else {
+                badge.textContent = 'V práci';
+                badge.className = 'px-3 py-1 rounded-full text-xs font-bold bg-emerald-400/25 text-emerald-200';
+                iconPause.className = 'fa-solid fa-pause';
+                textPause.textContent = 'Pauza';
+            }
+
+            const tick = () => {
+                const now = Date.now();
+                const currentPauseMs = s.totalPauseMs + (s.isPaused && s.pauseStartMs ? (now - s.pauseStartMs) : 0);
+                const netWorkMs = Math.max(0, (now - s.startMs) - currentPauseMs);
+                const sec = Math.floor(netWorkMs / 1000);
+                timerEl.textContent = `${String(Math.floor(sec / 3600)).padStart(2, '0')}:${String(Math.floor((sec % 3600) / 60)).padStart(2, '0')}:${String(sec % 60).padStart(2, '0')}`;
+                pauseText.textContent = `${Math.floor(currentPauseMs / 60000)} min`;
+            };
+            tick();
+            liveInterval = setInterval(tick, 1000);
+        }
+
+        function saveAttendance(e) {
+            e.preventDefault();
+            const id = document.getElementById('att-id').value;
+            const existing = id ? appData.attendance.find(a => a.id === id) : null;
+            const rec = {
+                id: id || ('a-' + Date.now()),
+                date: document.getElementById('att-date').value,
+                start: document.getElementById('att-start').value,
+                end: document.getElementById('att-end').value,
+                breakMin: parseInt(document.getElementById('att-break').value, 10) || 0,
+                mode: document.getElementById('att-mode').value || 'office',
+                project: document.getElementById('att-project').value.trim() || 'Běžná směna',
+                note: document.getElementById('att-note').value.trim(),
+                gpsStart: existing ? existing.gpsStart : { status: 'Ruční záznam' },
+                gpsEnd: existing ? existing.gpsEnd : { status: 'Ruční záznam' }
+            };
+
+            if (id) {
+                const idx = appData.attendance.findIndex(a => a.id === id);
+                if (idx !== -1) appData.attendance[idx] = rec;
+                showToast('Záznam docházky byl upraven.');
+            } else {
+                appData.attendance.push(rec);
+                showToast('Záznam docházky byl uložen.');
+            }
+
+            appData.isSample = false;
+            saveData();
+            resetAttendanceForm();
+            renderAll();
+        }
+
+        function editAttendance(id) {
+            const r = appData.attendance.find(a => a.id === id);
+            if (!r) return;
+            document.getElementById('att-id').value = r.id;
+            document.getElementById('att-date').value = r.date;
+            document.getElementById('att-start').value = r.start;
+            document.getElementById('att-end').value = r.end;
+            document.getElementById('att-break').value = r.breakMin;
+            document.getElementById('att-mode').value = r.mode || 'office';
+            document.getElementById('att-project').value = r.project || '';
+            document.getElementById('att-note').value = r.note || '';
+            document.getElementById('att-form-title').textContent = 'Upravit záznam docházky';
+            document.getElementById('att-cancel-edit').classList.remove('hidden');
+            document.getElementById('attendance-form').scrollIntoView({ behavior: 'smooth', block: 'center' });
+        }
+
+        function resetAttendanceForm() {
+            document.getElementById('att-id').value = '';
+            document.getElementById('att-date').value = toISODate(new Date());
+            document.getElementById('att-start').value = '07:00';
+            document.getElementById('att-end').value = '15:30';
+            document.getElementById('att-break').value = 30;
+            document.getElementById('att-mode').value = appData.dayMode;
+            document.getElementById('att-project').value = '';
+            document.getElementById('att-note').value = '';
+            document.getElementById('att-form-title').textContent = 'Ruční záznam docházky';
+            document.getElementById('att-cancel-edit').classList.add('hidden');
+        }
+
+        function deleteAttendance(id) {
+            showConfirm('Smazat záznam', 'Opravdu chcete tento záznam docházky smazat?', () => {
+                appData.attendance = appData.attendance.filter(a => a.id !== id);
+                saveData();
+                renderAll();
+                showToast('Záznam byl smazán.');
+            });
+        }
+
+        function renderAttendance() {
+            const list = appData.attendance.filter(a => isInSelectedMonth(a.date)).sort((a, b) => b.date.localeCompare(a.date));
+            const sumH = list.reduce((s, a) => s + calcWorkHours(a.start, a.end, a.breakMin), 0);
+            const sumB = list.reduce((s, a) => s + (a.breakMin || 0), 0);
+
+            document.getElementById('att-sum-hours').textContent = formatHours(sumH);
+            document.getElementById('att-sum-days').textContent = list.length;
+            document.getElementById('att-sum-breaks').textContent = `${sumB} min`;
+
+            const container = document.getElementById('attendance-list');
+            if (list.length === 0) {
+                container.innerHTML = `<div class="bg-white rounded-2xl p-8 text-center text-sm text-slate-400 border border-slate-200">Žádné záznamy docházky v tomto měsíci.</div>`;
+                return;
+            }
+
+            container.innerHTML = list.map(a => {
+                const hrs = calcWorkHours(a.start, a.end, a.breakMin);
+                const modePill = a.mode === 'trip'
+                    ? `<span class="text-[11px] font-bold bg-sky-100 text-ecol-mid px-2 py-0.5 rounded-lg">🚗 Cesta</span>`
+                    : `<span class="text-[11px] font-bold bg-ecol-light text-ecol-dark px-2 py-0.5 rounded-lg">🏢 Kancelář</span>`;
+                return `
+                    <div class="bg-white rounded-2xl p-4 border border-slate-200/90 shadow-sm space-y-2.5">
+                        <div class="flex items-center justify-between gap-2">
+                            <div class="min-w-0">
+                                <div class="flex items-center gap-2 flex-wrap">
+                                    <span class="font-extrabold text-ecol-dark text-sm">${formatDateCZ(a.date)}</span>
+                                    ${modePill}
+                                    <span class="text-xs font-semibold text-slate-700 truncate">${a.project || 'Běžná směna'}</span>
+                                </div>
+                                <div class="text-xs text-slate-500 mt-1">
+                                    <i class="fa-regular fa-clock mr-1"></i>${a.start} – ${a.end} • Pauza ${a.breakMin} min
+                                    ${a.note ? `<span class="block text-slate-400 mt-0.5">${a.note}</span>` : ''}
+                                </div>
+                            </div>
+                            <div class="flex items-center gap-1.5 shrink-0">
+                                <span class="font-extrabold text-ecol-dark text-base mr-1">${formatHours(hrs)}</span>
+                                <button onclick="editAttendance('${a.id}')" class="w-9 h-9 rounded-xl bg-ecol-bg hover:bg-ecol-light text-ecol-mid flex items-center justify-center"><i class="fa-solid fa-pen text-xs"></i></button>
+                                <button onclick="deleteAttendance('${a.id}')" class="w-9 h-9 rounded-xl bg-ecol-bg hover:bg-rose-100 text-rose-600 flex items-center justify-center"><i class="fa-solid fa-trash text-xs"></i></button>
+                            </div>
+                        </div>
+                        <div class="flex flex-wrap gap-1.5 pt-1 border-t border-slate-100">
+                            ${renderGpsBadge(a.gpsStart, 'Start')}
+                            ${renderGpsBadge(a.gpsEnd, 'Konec')}
+                        </div>
+                    </div>
+                `;
+            }).join('');
+        }
+
+        /* =========================================================================
+           8. MODUL: CESŤÁK (SAZBY 2026 + KRÁCENÍ STRAVNÉHO)
+        ========================================================================= */
+        function openRatesModal() {
+            document.getElementById('rate-5-12').value = appData.rates.meal5_12;
+            document.getElementById('rate-12-18').value = appData.rates.meal12_18;
+            document.getElementById('rate-18-plus').value = appData.rates.meal18Plus;
+            openModal('rates-modal');
+        }
+
+        function saveRates(e) {
+            e.preventDefault();
+            appData.rates = {
+                meal5_12: parseInt(document.getElementById('rate-5-12').value, 10) || 0,
+                meal12_18: parseInt(document.getElementById('rate-12-18').value, 10) || 0,
+                meal18Plus: parseInt(document.getElementById('rate-18-plus').value, 10) || 0
+            };
+            saveData();
+            closeModal('rates-modal');
+            updateTripPreview();
+            renderTrips();
+            showToast('Sazby stravného byly aktualizovány.');
+        }
+
+        function calcTrip(d) {
+            const r = appData.rates;
+            let hours = 0;
+            if (d.startDateTime && d.endDateTime) {
+                hours = Math.max(0, +((new Date(d.endDateTime) - new Date(d.startDateTime)) / 3600000).toFixed(2));
+            }
+            let baseMeal = 0, redPct = 0;
+            if (hours >= 5 && hours < 12) { baseMeal = r.meal5_12; redPct = 0.70; }
+            else if (hours >= 12 && hours <= 18) { baseMeal = r.meal12_18; redPct = 0.35; }
+            else if (hours > 18) { baseMeal = r.meal18Plus; redPct = 0.25; }
+
+            const freeMeals = (d.breakfast ? 1 : 0) + (d.lunch ? 1 : 0) + (d.dinner ? 1 : 0);
+            const reduction = Math.round(baseMeal * Math.min(1, freeMeals * redPct));
+            const netMeal = Math.max(0, baseMeal - reduction);
+            const expenses = (Number(d.acc) || 0) + (Number(d.park) || 0) + (Number(d.fare) || 0);
+            return { hours, baseMeal, reduction, netMeal, expenses, total: netMeal + expenses };
+        }
+
+        function updateTripPreview() {
+            const c = calcTrip({
+                startDateTime: document.getElementById('trip-start').value,
+                endDateTime: document.getElementById('trip-end').value,
+                breakfast: document.getElementById('trip-breakfast').checked,
+                lunch: document.getElementById('trip-lunch').checked,
+                dinner: document.getElementById('trip-dinner').checked,
+                acc: document.getElementById('trip-acc').value,
+                park: document.getElementById('trip-park').value,
+                fare: document.getElementById('trip-fare').value
+            });
+            document.getElementById('prev-hours').textContent = formatHours(c.hours);
+            document.getElementById('prev-meal').textContent = formatCZK(c.netMeal);
+            document.getElementById('prev-exp').textContent = formatCZK(c.expenses);
+            document.getElementById('prev-total').textContent = formatCZK(c.total);
+        }
+
+        function saveTrip(e) {
+            e.preventDefault();
+            if (appData.dayMode === 'office') return;
+            const raw = {
+                id: 't-' + Date.now(),
+                startDateTime: document.getElementById('trip-start').value,
+                endDateTime: document.getElementById('trip-end').value,
+                to: document.getElementById('trip-to').value.trim(),
+                project: document.getElementById('trip-project').value.trim(),
+                purpose: document.getElementById('trip-purpose').value.trim(),
+                transport: document.getElementById('trip-transport').value,
+                breakfast: document.getElementById('trip-breakfast').checked,
+                lunch: document.getElementById('trip-lunch').checked,
+                dinner: document.getElementById('trip-dinner').checked,
+                acc: Number(document.getElementById('trip-acc').value) || 0,
+                park: Number(document.getElementById('trip-park').value) || 0,
+                fare: Number(document.getElementById('trip-fare').value) || 0
+            };
+
+            appData.trips.push({ ...raw, ...calcTrip(raw) });
+            appData.isSample = false;
+            saveData();
+
+            document.getElementById('trip-form').reset();
+            const today = toISODate(new Date());
+            document.getElementById('trip-start').value = `${today}T06:30`;
+            document.getElementById('trip-end').value = `${today}T16:30`;
+            updateTripPreview();
+            renderAll();
+            showToast('Cestovní příkaz byl uložen.');
+        }
+
+        function deleteTrip(id) {
+            showConfirm('Smazat cesťák', 'Opravdu chcete tento cestovní příkaz smazat?', () => {
+                appData.trips = appData.trips.filter(t => t.id !== id);
+                saveData();
+                renderAll();
+                showToast('Cesťák byl smazán.');
+            });
+        }
+
+        function renderTrips() {
+            const r = appData.rates;
+            document.getElementById('rates-summary-text').textContent = `${r.meal5_12} / ${r.meal12_18} / ${r.meal18Plus} Kč`;
+
+            const list = appData.trips.filter(t => isInSelectedMonth(t.startDateTime)).sort((a, b) => b.startDateTime.localeCompare(a.startDateTime));
+            document.getElementById('trips-sum-total').textContent = formatCZK(list.reduce((s, t) => s + (t.total || 0), 0));
+            document.getElementById('trips-sum-count').textContent = `${list.length} pracovních cest`;
+
+            const container = document.getElementById('trips-list');
+            if (list.length === 0) {
+                container.innerHTML = `<div class="bg-white rounded-2xl p-8 text-center text-sm text-slate-400 border border-slate-200">Žádné cesťáky v tomto měsíci.</div>`;
+                return;
+            }
+
+            container.innerHTML = list.map(t => `
+                <div class="bg-white rounded-2xl p-4 border border-slate-200/90 shadow-sm flex items-center justify-between gap-3">
+                    <div class="min-w-0">
+                        <div class="flex items-center gap-2 flex-wrap">
+                            <span class="font-extrabold text-ecol-dark text-sm">${t.to}</span>
+                            <span class="text-xs font-semibold bg-ecol-light text-ecol-mid px-2 py-0.5 rounded-lg">${t.transport}</span>
+                        </div>
+                        <p class="text-xs text-slate-600 mt-0.5 truncate">${t.purpose}</p>
+                        <p class="text-[11px] text-slate-400 mt-1">${formatDateCZ(t.startDateTime)} (${formatHours(t.hours)}) • Stravné: ${formatCZK(t.netMeal)} • Výdaje: ${formatCZK(t.expenses)}</p>
+                    </div>
+                    <div class="flex items-center gap-2 shrink-0">
+                        <span class="font-extrabold text-ecol-dark text-base mr-1">${formatCZK(t.total)}</span>
+                        <button onclick="deleteTrip('${t.id}')" class="w-9 h-9 rounded-xl bg-ecol-bg hover:bg-rose-100 text-rose-600 flex items-center justify-center"><i class="fa-solid fa-trash text-xs"></i></button>
+                    </div>
+                </div>
+            `).join('');
+        }
+
+        /* =========================================================================
+           9. MODUL: KNIHA JÍZD (DOMOV <-> PRÁCE + FOTKY TACHOMETRU & OCR)
+        ========================================================================= */
+        function openCommuteModal() {
+            document.getElementById('commute-home').value = appData.commute.home || '';
+            document.getElementById('commute-work').value = appData.commute.work || '';
+            document.getElementById('commute-km').value = appData.commute.km || 20;
+            document.getElementById('commute-vehicle').value = appData.commute.vehicle || '';
+            openModal('commute-modal');
+        }
+
+        function saveCommuteSettings(e) {
+            e.preventDefault();
+            appData.commute = {
+                home: document.getElementById('commute-home').value.trim(),
+                work: document.getElementById('commute-work').value.trim(),
+                km: parseInt(document.getElementById('commute-km').value, 10) || 1,
+                vehicle: document.getElementById('commute-vehicle').value.trim()
+            };
+            saveData();
+            closeModal('commute-modal');
+            renderLogbook();
+            showToast('Trasa Domov ↔ Práce byla uložena.');
+        }
+
+        function applyCommute(direction, instantSave) {
+            const c = appData.commute;
+            const from = direction === 'toWork' ? c.home : c.work;
+            const to = direction === 'toWork' ? c.work : c.home;
+            const purpose = direction === 'toWork' ? 'Cesta do práce' : 'Cesta z práce domů';
+
+            document.getElementById('ride-date').value = toISODate(new Date());
+            document.getElementById('ride-vehicle').value = c.vehicle;
+            document.getElementById('ride-from').value = from;
+            document.getElementById('ride-to').value = to;
+            document.getElementById('ride-purpose').value = purpose;
+            document.getElementById('ride-type').value = 'Služební';
+
+            prefillOdometerFromVehicle();
+            const start = parseInt(document.getElementById('ride-odo-start').value, 10) || 0;
+            document.getElementById('ride-km').value = c.km;
+            document.getElementById('ride-odo-end').value = start + c.km;
+
+            if (instantSave) {
+                appData.rides.push({
+                    id: 'r-' + Date.now(),
+                    date: toISODate(new Date()),
+                    vehicle: c.vehicle,
+                    from, to, purpose,
+                    type: 'Služební',
+                    odoStart: start,
+                    odoEnd: start + c.km,
+                    km: c.km,
+                    photoBefore: null,
+                    photoAfter: null
+                });
+                appData.isSample = false;
+                saveData();
+                renderAll();
+                showToast(`Jízda „${purpose}“ (${c.km} km) zapsána.`);
+            } else {
+                showToast('Formulář předvyplněn – můžete přiložit fotku tachometru.');
+                document.getElementById('ride-form').scrollIntoView({ behavior: 'smooth', block: 'center' });
+            }
+        }
+
+        function prefillOdometerFromVehicle() {
+            const veh = document.getElementById('ride-vehicle').value.trim().toLowerCase();
+            if (!veh) return;
+            const matching = appData.rides.filter(r => (r.vehicle || '').trim().toLowerCase() === veh);
+            if (matching.length > 0) {
+                const maxOdo = Math.max(...matching.map(r => r.odoEnd || 0));
+                document.getElementById('ride-odo-start').value = maxOdo;
+                const km = parseInt(document.getElementById('ride-km').value, 10) || 0;
+                document.getElementById('ride-odo-end').value = km > 0 ? maxOdo + km : maxOdo;
+            }
+        }
+
+        function syncRideKm(source) {
+            const start = parseInt(document.getElementById('ride-odo-start').value, 10) || 0;
+            const endEl = document.getElementById('ride-odo-end');
+            const kmEl = document.getElementById('ride-km');
+            if (source === 'end' || source === 'start') {
+                kmEl.value = Math.max(0, (parseInt(endEl.value, 10) || 0) - start);
+            } else if (source === 'km') {
+                endEl.value = start + (parseInt(kmEl.value, 10) || 0);
+            }
+        }
+
+        // Komprese fotky a OCR čtení čísel tachometru přes Tesseract.js
+        async function handleOdometerPhoto(e, phase) {
+            const file = e.target.files[0];
+            if (!file) return;
+
+            const statusEl = document.getElementById(`ocr-status-${phase}`);
+            const candEl = document.getElementById(`ocr-candidates-${phase}`);
+            const prevEl = document.getElementById(`photo-preview-${phase}`);
+            const imgEl = document.getElementById(`photo-img-${phase}`);
+
+            statusEl.classList.remove('hidden');
+            candEl.classList.add('hidden');
+            candEl.innerHTML = '';
+
+            try {
+                const dataUrl = await compressImageFile(file, 900, 0.72);
+                tempPhotos[phase] = dataUrl;
+                imgEl.src = dataUrl;
+                prevEl.classList.remove('hidden');
+
+                // Spustit lokální OCR (Tesseract.js)
+                if (window.Tesseract) {
+                    const { data: { text } } = await Tesseract.recognize(dataUrl, 'eng', {
+                        tessedit_char_whitelist: '0123456789 '
+                    });
+                    const matches = [...new Set((text.match(/\d{4,7}/g) || []).map(n => parseInt(n, 10)).filter(n => n >= 1000 && n <= 2000000))];
+
+                    if (matches.length > 0) {
+                        applyOcrNumber(phase, matches[0]);
+                        candEl.innerHTML = `<span class="text-[11px] font-semibold text-slate-500 self-center mr-1">Rozpoznáno:</span>` +
+                            matches.map(num => `<button type="button" onclick="applyOcrNumber('${phase}', ${num})" class="text-xs font-extrabold bg-ecol-light hover:bg-ecol-mid hover:text-white text-ecol-dark px-2.5 py-1 rounded-lg border border-ecol-mid/30 transition-colors">${num.toLocaleString('cs-CZ')}</button>`).join('');
+                        candEl.classList.remove('hidden');
+                        showToast(`OCR přečetlo stav: ${matches[0].toLocaleString('cs-CZ')} km`);
+                    } else {
+                        showToast('Číslo se nepodařilo přečíst – zadejte stav ručně.');
+                    }
+                }
+            } catch (err) {
+                showToast('Fotka uložena, OCR nebylo dostupné.');
+            } finally {
+                statusEl.classList.add('hidden');
+                e.target.value = '';
+            }
+        }
+
+        function applyOcrNumber(phase, num) {
+            if (phase === 'before') {
+                document.getElementById('ride-odo-start').value = num;
+                syncRideKm('start');
+            } else {
+                document.getElementById('ride-odo-end').value = num;
+                syncRideKm('end');
+            }
+        }
+
+        function clearOdometerPhoto(phase) {
+            tempPhotos[phase] = null;
+            document.getElementById(`photo-preview-${phase}`).classList.add('hidden');
+            document.getElementById(`ocr-candidates-${phase}`).classList.add('hidden');
+            document.getElementById(`photo-img-${phase}`).src = '';
+        }
+
+        function compressImageFile(file, maxDim, quality) {
+            return new Promise((resolve, reject) => {
+                const reader = new FileReader();
+                reader.onload = (ev) => {
+                    const img = new Image();
+                    img.onload = () => {
+                        const canvas = document.getElementById('ocr-canvas');
+                        let w = img.width, h = img.height;
+                        if (w > maxDim || h > maxDim) {
+                            const ratio = Math.min(maxDim / w, maxDim / h);
+                            w = Math.round(w * ratio);
+                            h = Math.round(h * ratio);
+                        }
+                        canvas.width = w;
+                        canvas.height = h;
+                        canvas.getContext('2d').drawImage(img, 0, 0, w, h);
+                        resolve(canvas.toDataURL('image/jpeg', quality));
+                    };
+                    img.onerror = reject;
+                    img.src = ev.target.result;
+                };
+                reader.onerror = reject;
+                reader.readAsDataURL(file);
+            });
+        }
+
+        function saveRide(e) {
+            e.preventDefault();
+            const odoStart = parseInt(document.getElementById('ride-odo-start').value, 10) || 0;
+            const odoEnd = parseInt(document.getElementById('ride-odo-end').value, 10) || 0;
+            const km = Math.max(0, odoEnd - odoStart);
+
+            if (km <= 0) {
+                showToast('Konečný stav km musí být vyšší než počáteční.', 'error');
+                return;
+            }
+
+            appData.rides.push({
+                id: 'r-' + Date.now(),
+                date: document.getElementById('ride-date').value,
+                vehicle: document.getElementById('ride-vehicle').value.trim(),
+                from: document.getElementById('ride-from').value.trim(),
+                to: document.getElementById('ride-to').value.trim(),
+                purpose: document.getElementById('ride-purpose').value.trim(),
+                type: document.getElementById('ride-type').value,
+                odoStart,
+                odoEnd,
+                km,
+                photoBefore: tempPhotos.before,
+                photoAfter: tempPhotos.after
+            });
+
+            appData.isSample = false;
+            saveData();
+
+            clearOdometerPhoto('before');
+            clearOdometerPhoto('after');
+            document.getElementById('ride-from').value = '';
+            document.getElementById('ride-to').value = '';
+            document.getElementById('ride-purpose').value = '';
+            document.getElementById('ride-km').value = '';
+            renderAll();
+            prefillOdometerFromVehicle();
+            showToast('Jízda byla zapsána do knihy jízd.');
+        }
+
+        function deleteRide(id) {
+            showConfirm('Smazat jízdu', 'Opravdu chcete tento záznam z knihy jízd smazat?', () => {
+                appData.rides = appData.rides.filter(r => r.id !== id);
+                saveData();
+                renderAll();
+                showToast('Jízda byla smazána.');
+            });
+        }
+
+        function renderLogbook() {
+            const c = appData.commute;
+            document.getElementById('commute-summary').textContent = `${c.home} ↔ ${c.work} (${c.km} km • ${c.vehicle})`;
+            document.getElementById('commute-km-badge-1').textContent = `${c.km} km`;
+            document.getElementById('commute-km-badge-2').textContent = `${c.km} km`;
+
+            const vehicles = [...new Set([c.vehicle, ...appData.rides.map(r => r.vehicle)].filter(Boolean))];
+            document.getElementById('vehicle-suggestions').innerHTML = vehicles.map(v => `<option value="${v}">`).join('');
+            const vehInput = document.getElementById('ride-vehicle');
+            if (!vehInput.value && vehicles.length > 0) {
+                vehInput.value = vehicles[0];
+                prefillOdometerFromVehicle();
+            }
+
+            const list = appData.rides.filter(r => isInSelectedMonth(r.date)).sort((a, b) => b.date.localeCompare(a.date) || b.odoEnd - a.odoEnd);
+            const allKm = list.reduce((s, r) => s + (r.km || 0), 0);
+            const bizKm = list.filter(r => r.type === 'Služební').reduce((s, r) => s + (r.km || 0), 0);
+            const privKm = list.filter(r => r.type === 'Soukromá').reduce((s, r) => s + (r.km || 0), 0);
+
+            document.getElementById('log-sum-all').textContent = `${allKm.toLocaleString('cs-CZ')} km`;
+            document.getElementById('log-sum-biz').textContent = `${bizKm.toLocaleString('cs-CZ')} km`;
+            document.getElementById('log-sum-priv').textContent = `${privKm.toLocaleString('cs-CZ')} km`;
+
+            const container = document.getElementById('rides-list');
+            if (list.length === 0) {
+                container.innerHTML = `<div class="bg-white rounded-2xl p-8 text-center text-sm text-slate-400 border border-slate-200">Žádné jízdy v tomto měsíci.</div>`;
+                return;
+            }
+
+            container.innerHTML = list.map(r => {
+                const badge = r.type === 'Služební' ? 'bg-ecol-light text-ecol-dark' : 'bg-slate-100 text-slate-600';
+                const photosHtml = (r.photoBefore || r.photoAfter) ? `
+                    <div class="flex items-center gap-2 pt-2 border-t border-slate-100">
+                        ${r.photoBefore ? `<button type="button" onclick="openPhotoModal('${r.photoBefore}', 'Tachometr PŘED (${formatDateCZ(r.date)})')" class="inline-flex items-center gap-1.5 text-[11px] font-bold bg-ecol-bg hover:bg-ecol-light text-ecol-dark px-2.5 py-1 rounded-lg border border-slate-200"><i class="fa-solid fa-camera text-ecol-mid"></i> Foto PŘED</button>` : ''}
+                        ${r.photoAfter ? `<button type="button" onclick="openPhotoModal('${r.photoAfter}', 'Tachometr PO (${formatDateCZ(r.date)})')" class="inline-flex items-center gap-1.5 text-[11px] font-bold bg-ecol-bg hover:bg-ecol-light text-ecol-dark px-2.5 py-1 rounded-lg border border-slate-200"><i class="fa-solid fa-camera text-ecol-mid"></i> Foto PO</button>` : ''}
+                    </div>` : '';
+
+                return `
+                    <div class="bg-white rounded-2xl p-4 border border-slate-200/90 shadow-sm space-y-2">
+                        <div class="flex items-center justify-between gap-3">
+                            <div class="min-w-0">
+                                <div class="flex items-center gap-2 flex-wrap">
+                                    <span class="font-extrabold text-ecol-dark text-sm">${r.from} → ${r.to}</span>
+                                    <span class="text-xs font-semibold px-2 py-0.5 rounded-lg ${badge}">${r.type}</span>
+                                </div>
+                                <p class="text-xs text-slate-600 mt-0.5 truncate">${r.vehicle} • ${r.purpose}</p>
+                                <p class="text-[11px] text-slate-400 mt-1">${formatDateCZ(r.date)} • Tachometr: ${r.odoStart.toLocaleString('cs-CZ')} → ${r.odoEnd.toLocaleString('cs-CZ')}</p>
+                            </div>
+                            <div class="flex items-center gap-2 shrink-0">
+                                <span class="font-extrabold text-ecol-dark text-base mr-1">${r.km} km</span>
+                                <button onclick="deleteRide('${r.id}')" class="w-9 h-9 rounded-xl bg-ecol-bg hover:bg-rose-100 text-rose-600 flex items-center justify-center"><i class="fa-solid fa-trash text-xs"></i></button>
+                            </div>
+                        </div>
+                        ${photosHtml}
+                    </div>
+                `;
+            }).join('');
+        }
+
+        /* =========================================================================
+           10. KARTA EXPORT: DENNÍ / MĚSÍČNÍ EXPORT, EXCEL (.XLSX) A SDÍLENÍ ÚČETNÍ
+        ========================================================================= */
+        function saveExportProfile() {
+            appData.exportProfile = {
+                employeeName: document.getElementById('exp-employee-name').value.trim(),
+                accountantEmail: document.getElementById('exp-accountant-email').value.trim()
+            };
+            saveData();
+        }
+
+        function setExportScope(scope) {
+            exportScope = scope;
+            ['day', 'month', 'all'].forEach(s => {
+                const btn = document.getElementById(`exp-scope-${s}`);
+                const active = s === scope;
+                btn.className = active
+                    ? 'py-2.5 px-2 rounded-xl border-2 border-ecol-dark bg-ecol-dark text-white text-xs sm:text-sm font-bold shadow-sm transition-all'
+                    : 'py-2.5 px-2 rounded-xl border-2 border-slate-200 bg-ecol-bg text-slate-600 hover:border-ecol-mid/50 text-xs sm:text-sm font-bold transition-all';
+            });
+            document.getElementById('exp-picker-day').classList.toggle('hidden', scope !== 'day');
+            document.getElementById('exp-picker-month').classList.toggle('hidden', scope !== 'month');
+            renderExport();
+        }
+
+        function getExportPeriodInfo() {
+            if (exportScope === 'day') {
+                const val = document.getElementById('exp-date-value').value || toISODate(new Date());
+                return { label: formatDateCZ(val), fileTag: val, match: (d) => d && d.slice(0, 10) === val };
+            }
+            if (exportScope === 'month') {
+                const val = document.getElementById('exp-month-value').value || `${selectedYear}-${String(selectedMonth + 1).padStart(2, '0')}`;
+                return { label: val, fileTag: val, match: (d) => d && d.slice(0, 7) === val };
+            }
+            return { label: 'Všechna data', fileTag: 'Vse', match: () => true };
+        }
+
+        function getFilteredExportData() {
+            const period = getExportPeriodInfo();
+            const attendance = appData.attendance.filter(a => period.match(a.date)).sort((a, b) => a.date.localeCompare(b.date));
+            const trips = appData.trips.filter(t => period.match(t.startDateTime)).sort((a, b) => a.startDateTime.localeCompare(b.startDateTime));
+            const rides = appData.rides.filter(r => period.match(r.date)).sort((a, b) => a.date.localeCompare(b.date));
+
+            const totalHours = +attendance.reduce((s, a) => s + calcWorkHours(a.start, a.end, a.breakMin), 0).toFixed(2);
+            const totalTripsCzk = trips.reduce((s, t) => s + (t.total || 0), 0);
+            const totalKm = rides.reduce((s, r) => s + (r.km || 0), 0);
+
+            return { period, attendance, trips, rides, totalHours, totalTripsCzk, totalKm };
+        }
+
+        function renderExport() {
+            const data = getFilteredExportData();
+            document.getElementById('exp-sum-hours').textContent = formatHours(data.totalHours);
+            document.getElementById('exp-sum-shifts').textContent = `${data.attendance.length} směn`;
+            document.getElementById('exp-sum-trips-czk').textContent = formatCZK(data.totalTripsCzk);
+            document.getElementById('exp-sum-trips-cnt').textContent = `${data.trips.length} cest`;
+            document.getElementById('exp-sum-km').textContent = `${data.totalKm.toLocaleString('cs-CZ')} km`;
+            document.getElementById('exp-sum-rides-cnt').textContent = `${data.rides.length} jízd`;
+        }
+
+        function sanitizeFilePart(str) {
+            return (str || 'Zamestnanec')
+                .normalize('NFD').replace(/[\u0300-\u036f]/g, '')
+                .replace(/[^a-zA-Z0-9]+/g, '_').replace(/^_|_$/g, '') || 'Zamestnanec';
+        }
+
+        function getSummaryRows(d) {
+            const emp = appData.exportProfile.employeeName || 'Neuvedeno';
+            return [
+                ['ECOL Industrial – Souhrn evidence', ''],
+                ['Zaměstnanec', emp],
+                ['Období exportu', d.period.label],
+                ['Datum a čas exportu', new Date().toLocaleString('cs-CZ')],
+                ['', ''],
+                ['DOCHÁZKA', ''],
+                ['Počet směn', d.attendance.length],
+                ['Odpracováno celkem (hod)', d.totalHours],
+                ['', ''],
+                ['CESŤÁKY', ''],
+                ['Počet pracovních cest', d.trips.length],
+                ['Celkem k proplacení (Kč)', d.totalTripsCzk],
+                ['', ''],
+                ['KNIHA JÍZD', ''],
+                ['Počet jízd', d.rides.length],
+                ['Ujeto celkem (km)', d.totalKm]
+            ];
+        }
+
+        function getAttendanceRows(list) {
+            const rows = [['Datum', 'Režim dne', 'Projekt', 'Příchod', 'Odchod', 'Pauza (min)', 'Odpracováno (hod)', 'GPS Start', 'GPS Konec']];
+            let sumH = 0, sumB = 0;
+            list.forEach(a => {
+                const h = calcWorkHours(a.start, a.end, a.breakMin);
+                sumH += h; sumB += (a.breakMin || 0);
+                rows.push([
+                    formatDateCZ(a.date),
+                    a.mode === 'trip' ? 'Cesta' : 'Kancelář',
+                    a.project || '',
+                    a.start, a.end, a.breakMin, h,
+                    formatGpsText(a.gpsStart),
+                    formatGpsText(a.gpsEnd)
+                ]);
+            });
+            rows.push(['CELKEM', `${list.length} směn`, '', '', '', sumB, +sumH.toFixed(2), '', '']);
+            return rows;
+        }
+
+        function getTripsRows(list) {
+            const rows = [['Datum', 'Cíl cesty', 'Odjezd', 'Příjezd', 'Trvání (hod)', 'Stravné (Kč)', 'Další výdaje (Kč)', 'K výplatě (Kč)', 'Účel']];
+            let sMeal = 0, sExp = 0, sTotal = 0;
+            list.forEach(t => {
+                sMeal += t.netMeal || 0; sExp += t.expenses || 0; sTotal += t.total || 0;
+                rows.push([formatDateCZ(t.startDateTime), t.to, formatDateTimeCZ(t.startDateTime), formatDateTimeCZ(t.endDateTime), t.hours, t.netMeal, t.expenses, t.total, t.purpose]);
+            });
+            rows.push(['CELKEM', `${list.length} cest`, '', '', '', sMeal, sExp, sTotal, '']);
+            return rows;
+        }
+
+        function getLogbookRows(list) {
+            const rows = [['Datum', 'SPZ', 'Odkud', 'Kam', 'Tachometr PŘED', 'Tachometr PO', 'Ujeto (km)', 'Typ', 'Účel']];
+            let sumKm = 0;
+            list.forEach(r => {
+                sumKm += r.km || 0;
+                rows.push([formatDateCZ(r.date), r.vehicle, r.from, r.to, r.odoStart, r.odoEnd, r.km, r.type, r.purpose]);
+            });
+            rows.push(['CELKEM', `${list.length} jízd`, '', '', '', '', sumKm, '', '']);
+            return rows;
+        }
+
+        function createSheet(rows) {
+            const ws = XLSX.utils.aoa_to_sheet(rows);
+            ws['!cols'] = rows[0].map((_, i) => ({
+                wch: Math.min(40, Math.max(12, Math.max(...rows.map(r => String(r[i] ?? '').length)) + 3))
+            }));
+            return ws;
+        }
+
+        function buildExcelWorkbookAndFile() {
+            const data = getFilteredExportData();
+            const wb = XLSX.utils.book_new();
+            XLSX.utils.book_append_sheet(wb, createSheet(getSummaryRows(data)), 'Souhrn');
+            XLSX.utils.book_append_sheet(wb, createSheet(getAttendanceRows(data.attendance)), 'Docházka');
+            XLSX.utils.book_append_sheet(wb, createSheet(getTripsRows(data.trips)), 'Cesťáky');
+            XLSX.utils.book_append_sheet(wb, createSheet(getLogbookRows(data.rides)), 'Kniha jízd');
+
+            const empPart = sanitizeFilePart(appData.exportProfile.employeeName);
+            const fileName = `ECOL_Evidence_${empPart}_${data.period.fileTag}.xlsx`;
+            const wbout = XLSX.write(wb, { bookType: 'xlsx', type: 'array' });
+            const blob = new Blob([wbout], { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' });
+            const file = new File([blob], fileName, { type: blob.type });
+
+            return { wb, fileName, file, data };
+        }
+
+        function exportCompleteExcel() {
+            try {
+                const { wb, fileName } = buildExcelWorkbookAndFile();
+                XLSX.writeFile(wb, fileName);
+                showToast(`Excel (${fileName}) byl stažen.`);
+            } catch (e) {
+                showToast('Chyba při generování Excelu.', 'error');
+            }
+        }
+
+        function buildEmailText(data) {
+            const emp = appData.exportProfile.employeeName || 'Zaměstnanec ECOL';
+            const subject = `ECOL Evidence – ${emp} (${data.period.label})`;
+            const body = [
+                `Dobrý den,`, ``,
+                `posílám podklady evidence za období: ${data.period.label}`,
+                `Zaměstnanec: ${emp}`, ``,
+                `SOUHRN:`,
+                `• Docházka: ${data.attendance.length} směn (${formatHours(data.totalHours)})`,
+                `• Cesťáky: ${data.trips.length} cest (${formatCZK(data.totalTripsCzk)})`,
+                `• Kniha jízd: ${data.rides.length} jízd (${data.totalKm.toLocaleString('cs-CZ')} km)`, ``,
+                `Kompletní přehled je v přiloženém Excel souboru.`,
+                `S pozdravem, ${emp}`
+            ].join('\n');
+            return { subject, body };
+        }
+
+        async function shareExcelToAccountant() {
+            try {
+                const { wb, fileName, file, data } = buildExcelWorkbookAndFile();
+                const { subject, body } = buildEmailText(data);
+
+                if (navigator.canShare && navigator.canShare({ files: [file] })) {
+                    await navigator.share({ files: [file], title: subject, text: body });
+                    showToast('Sdílení souboru dokončeno.');
+                    return;
+                }
+
+                XLSX.writeFile(wb, fileName);
+                showToast('Excel stažen – přiložte ho prosím do otevřeného e-mailu.');
+                setTimeout(() => openEmailSummary(), 500);
+            } catch (err) {
+                if (err && err.name === 'AbortError') return;
+                exportCompleteExcel();
+            }
+        }
+
+        function openEmailSummary() {
+            const data = getFilteredExportData();
+            const { subject, body } = buildEmailText(data);
+            const to = appData.exportProfile.accountantEmail || '';
+            window.location.href = `mailto:${encodeURIComponent(to)}?subject=${encodeURIComponent(subject)}&body=${encodeURIComponent(body)}`;
+        }
+
+        function exportModuleCSV(mod) {
+            const data = getFilteredExportData();
+            const empPart = sanitizeFilePart(appData.exportProfile.employeeName);
+            const map = {
+                attendance: { rows: getAttendanceRows(data.attendance), name: `ECOL_Dochazka_${empPart}_${data.period.fileTag}.csv` },
+                trips:      { rows: getTripsRows(data.trips),           name: `ECOL_Cestaky_${empPart}_${data.period.fileTag}.csv` },
+                logbook:    { rows: getLogbookRows(data.rides),         name: `ECOL_Kniha_jizd_${empPart}_${data.period.fileTag}.csv` }
+            };
+            const target = map[mod];
+            const csv = '\uFEFF' + target.rows.map(r => r.map(c => `"${String(c ?? '').replace(/"/g, '""')}"`).join(';')).join('\r\n');
+            const a = document.createElement('a');
+            a.href = URL.createObjectURL(new Blob([csv], { type: 'text/csv;charset=utf-8;' }));
+            a.download = target.name;
+            a.click();
+            showToast(`CSV (${target.name}) staženo.`);
+        }
+
+        /* =========================================================================
+           11. MAZÁNÍ A RESET DAT
+        ========================================================================= */
+        function confirmClearAllData() {
+            showConfirm('Vymazat všechna data?', 'Smažou se všechny záznamy docházky, cesťáků a knihy jízd. Nastavení trasy, sazeb a ikony zůstane.', () => {
+                appData.isSample = false;
+                appData.activeShift = null;
+                appData.attendance = [];
+                appData.trips = [];
+                appData.rides = [];
+                saveData();
+                updateLiveUI();
+                renderAll();
+                showToast('Všechna data byla vymazána.');
+            });
+        }
+
+        function confirmResetSampleData() {
+            showConfirm('Obnovit ukázková data?', 'Stávající záznamy budou nahrazeny ukázkovými daty ECOL Industrial.', () => {
+                appData.activeShift = null;
+                seedSampleData();
+                saveData();
+                applyDayModeUI();
+                updateLiveUI();
+                renderAll();
+                showToast('Ukázková data byla obnovena.');
+            });
+        }
+
+        window.onload = initApp;
+    </script>
+</body>
+</html>
